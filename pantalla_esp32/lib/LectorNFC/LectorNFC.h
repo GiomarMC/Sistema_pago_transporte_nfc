@@ -5,8 +5,9 @@
 // Para cambiar de lector solo hay que implementar esta interfaz.
 #pragma once
 #include <Arduino.h>
+#include <CanalApdu.h>
 
-class LectorNFC {
+class LectorNFC : public tt::CanalApdu {
  public:
   virtual ~LectorNFC() = default;
 
@@ -21,6 +22,17 @@ class LectorNFC {
   virtual void terminar() = 0;
   // true cuando ya no hay tarjeta en el lector (espera hasta `ms`).
   virtual bool retirada(uint32_t ms) = 0;
+  // APDU ISO 7816 a una tarjeta ISO 14443-4 (p. ej. NTAG 424 DNA). `resp` recibe datos + SW1 SW2;
+  // `lenResp` entra con la capacidad y sale con la longitud. false si el lector no puede, la
+  // tarjeta no es ISO 14443-4, no responde o la trama no cabe (queda reactivada para el
+  // siguiente comando, igual que comando()).
+  bool transmitir(const uint8_t *apdu, size_t lenApdu, uint8_t *resp, size_t &lenResp) override {
+    (void)apdu; (void)lenApdu; (void)resp;
+    lenResp = 0;
+    return false;
+  }
+  // SAK de la última tarjeta activada: 0x00 = NTAG215; bit 0x20 = ISO 14443-4.
+  virtual uint8_t sak() const { return 0; }
   // Hora unix del ordenador, si el lector puede darla (0 si no).
   virtual uint32_t horaUnix() { return 0; }
 

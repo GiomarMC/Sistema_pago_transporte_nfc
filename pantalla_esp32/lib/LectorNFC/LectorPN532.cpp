@@ -143,13 +143,26 @@ bool LectorPN532::iniciar() {
 int LectorPN532::activar(uint8_t uid[10], size_t &lenUid) {
   // Una tarjeta ISO 14443A a 106 kbps
   const uint8_t buscar[] = {IN_LIST_PASSIVE_TARGET, 0x01, 0x00};
-  uint8_t r[24];
+  // 32 bytes: intercambiar() lee siempre max+9 por I2C y esto se llama en cada vuelta del sondeo, así que no
+  // se agranda. NTAG 424 = 6 + UID(7) + ATS(6) = 19; tarjeta bancaria con UID de 4 B y ATS de 20 B = 30.
+  // Si la respuesta real pasa de 32 B (ATS largo con UID largo), intercambiar() ve que la trama es más larga
+  // que lo leído, da -1 y deja conectado_ = false: la tarjeta no se activa hasta reiniciar el lector
+  uint8_t r[32];
   const int n = intercambiar(buscar, sizeof(buscar), r, sizeof(r), ESPERA_RESPUESTA);
   if (n < 0) return -1;
-  // NbTg | Tg | SENS_RES(2) | SEL_RES | largo del UID | UID
+  // NbTg | Tg | SENS_RES(2) | SEL_RES | largo del UID | UID | [largo del ATS (TL, cuenta su propio byte) | ATS]
+  // El ATS solo viene si la tarjeta es ISO 14443-4 (SEL_RES con el bit 0x20: el PN532 hace el RATS)
   if (n < 6 || r[0] != 1 || r[5] > 10 || n < 6 + r[5]) return 0;
   lenUid = r[5];
   memcpy(uid, r + 6, lenUid);
+  tg_ = r[1];
+  sak_ = r[4];
+  lenAts_ = 0;
+  const size_t pos = 6 + lenUid;
+  if ((sak_ & 0x20) && (size_t)n > pos && r[pos] > 0) {
+    lenAts_ = min(min((size_t)r[pos], (size_t)n - pos), MAX_ATS);
+    memcpy(ats_, r + pos, lenAts_);
+  }
   return 1;
 }
 
@@ -245,4 +258,27 @@ bool LectorPN532::retirada(uint32_t ms) {
     delay(50);
   } while (millis() - inicio < ms);
   return false;
+}
+
+bool LectorPN532::transmitir(const uint8_t *apdu, size_t lenApdu, uint8_t *resp, size_t &lenResp) {
+  const size_t max = lenResp;
+  lenResp = 0;
+  // Sin ISO 14443-4 no hay a quién enviar la APDU; no se envía nada
+  if (!conectado_ || (sak_ & 0x20) == 0 || lenApdu > MAX_APDU) return false;
+  uint8_t trama[MAX_APDU + 2];
+  // Respuesta: estado del PN532 + datos + SW1 SW2. 96 = MAX_DATOS alcanza para los 90 B de la 424 + estado
+  uint8_t r[MAX_DATOS + 1];
+  trama[0] = IN_DATA_EXCHANGE;
+  trama[1] = tg_;
+  memcpy(trama + 2, apdu, lenApdu);
+  const int n = intercambiar(trama, lenApdu + 2, r, sizeof(r), ESPERA_RESPUESTA);
+  if (n < 0) return false;
+  // r[0] = estado: 0x3F = código de error; 0x40 (MI) = faltan más datos, encadenado no soportado
+  if (n < 1 || (r[0] & 0x7F) != 0 || (size_t)(n - 1) > max) {
+    reactivar();
+    return false;
+  }
+  lenResp = n - 1;
+  memcpy(resp, r + 1, lenResp);
+  return true;
 }
