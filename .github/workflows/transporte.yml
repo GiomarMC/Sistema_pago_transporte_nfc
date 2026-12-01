@@ -9,12 +9,14 @@ on:
     paths:
       - "transporte/**"
       - "docs/contratos/vectores_an10922.json"
+      - "docs/contratos/vectores_424.json"
       - "servidor_api/requirements.txt"
       - ".github/workflows/transporte.yml"
   pull_request:
     paths:
       - "transporte/**"
       - "docs/contratos/vectores_an10922.json"
+      - "docs/contratos/vectores_424.json"
       - "servidor_api/requirements.txt"
       - ".github/workflows/transporte.yml"
   workflow_dispatch:
