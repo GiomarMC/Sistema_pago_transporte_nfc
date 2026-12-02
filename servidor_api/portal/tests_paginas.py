@@ -48,3 +48,35 @@ class PaginasPortalTests(SimpleTestCase):
                        "js/app.js", "js/paginas.js", "js/intentos.js"):
             with self.subTest(nombre=nombre):
                 self.assertIsNotNone(finders.find(f"portal/{nombre}"))
+
+
+class AtributosEnLinea(HTMLParser):
+    """Detecta lo que la CSP `default-src 'self'` bloquearía en el HTML."""
+
+    def __init__(self):
+        super().__init__()
+        self.problemas = []
+        self.iconos = []
+
+    def handle_starttag(self, etiqueta, atributos):
+        for nombre, valor in atributos:
+            if nombre == "style" or nombre.startswith("on"):
+                self.problemas.append(f"<{etiqueta} {nombre}=...>")
+        datos = dict(atributos)
+        if etiqueta == "script" and not datos.get("src"):
+            self.problemas.append("<script> sin src")
+        if etiqueta == "link" and "icon" in (datos.get("rel") or ""):
+            self.iconos.append(datos.get("href"))
+
+
+@override_settings(PORTAL_EN_RUTA_MI=True)
+class CspPortalTests(SimpleTestCase):
+    def test_sin_estilos_ni_scripts_en_linea_y_con_favicon(self):
+        for ruta in PaginasPortalTests.rutas:
+            with self.subTest(ruta=ruta):
+                pagina = AtributosEnLinea()
+                pagina.feed(self.client.get(f"/mi/{ruta}?simulado=1").content.decode())
+                self.assertEqual(pagina.problemas, [])
+                self.assertEqual(len(pagina.iconos), 1)
+                self.assertTrue(pagina.iconos[0].endswith("portal/favicon.svg"))
+        self.assertIsNotNone(finders.find("portal/favicon.svg"))
