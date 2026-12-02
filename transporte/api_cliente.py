@@ -17,6 +17,10 @@ from config import RAIZ
 
 RUTA_CONF = RAIZ / "api.json"
 
+# La micro gratuita de producción a veces tarda más de 5 s en responder (#264); con menos
+# espera una operación ya aplicada en el servidor parece fallida.
+ESPERA = 30
+
 
 class ErrorAPI(Exception):
     """El servidor respondió, pero rechazó la operación."""
@@ -27,7 +31,12 @@ class ErrorAPI(Exception):
 
 
 class SinConexion(Exception):
-    """No se pudo contactar con el servidor."""
+    """No se pudo contactar con el servidor (`agotado`: se acabó la espera, la petición
+    pudo llegar y aplicarse)."""
+
+    def __init__(self, mensaje, agotado=False):
+        super().__init__(mensaje)
+        self.agotado = agotado
 
 
 def _conf():
@@ -62,7 +71,12 @@ def _mensaje(cuerpo):
     return json.dumps(datos, ensure_ascii=False)
 
 
-def llamar(metodo, ruta, datos=None, token=None, timeout=5):
+def _sin_conexion(e):
+    motivo = getattr(e, "reason", e)
+    return SinConexion(str(motivo), agotado=isinstance(motivo, TimeoutError))
+
+
+def llamar(metodo, ruta, datos=None, token=None, timeout=None):
     """Hace la petición y devuelve el JSON de respuesta (o None si no hay cuerpo)."""
     req = urllib.request.Request(
         _conf()["url"].rstrip("/") + ruta, method=metodo,
@@ -70,16 +84,16 @@ def llamar(metodo, ruta, datos=None, token=None, timeout=5):
         headers={"Content-Type": "application/json", "Accept": "application/json",
                  "Authorization": f"Token {token or token_operador()}"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=ESPERA if timeout is None else timeout) as resp:
             cuerpo = resp.read()
             return json.loads(cuerpo) if cuerpo else None
     except urllib.error.HTTPError as e:
         raise ErrorAPI(e.code, _mensaje(e.read())) from None
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
-        raise SinConexion(str(getattr(e, "reason", e))) from None
+        raise _sin_conexion(e) from None
 
 
-def llamar_html(metodo, ruta, datos=None, token=None, timeout=5):
+def llamar_html(metodo, ruta, datos=None, token=None, timeout=None):
     """Obtiene un comprobante HTML sin poner el código en la URL."""
     req = urllib.request.Request(
         _conf()["url"].rstrip("/") + ruta, method=metodo,
@@ -87,9 +101,9 @@ def llamar_html(metodo, ruta, datos=None, token=None, timeout=5):
         headers={"Content-Type": "application/json", "Accept": "text/html",
                  "Authorization": f"Token {token or token_operador()}"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=ESPERA if timeout is None else timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as e:
         raise ErrorAPI(e.code, _mensaje(e.read())) from None
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
-        raise SinConexion(str(getattr(e, "reason", e))) from None
+        raise _sin_conexion(e) from None
