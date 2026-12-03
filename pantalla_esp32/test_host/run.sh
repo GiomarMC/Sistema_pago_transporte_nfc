@@ -96,3 +96,9 @@ python3 ../herramientas/vectores_an10922_a_h.py --comprobar
 g++ -std=c++17 -Wall -Wextra -Werror -Ilib/TarjetaTransporte -Itest/test_claves424 \
     lib/TarjetaTransporte/Claves424.cpp test_host/test_claves424.cpp -lmbedcrypto -o /tmp/subepe-47-test-claves
 /tmp/subepe-47-test-claves
+# M1-07 (#41): controlador de la NTAG 424 DNA con las trazas APDU grabadas del simulador de Python
+python3 ../herramientas/vectores_424_a_h.py --comprobar
+g++ -std=c++17 -Wall -Wextra -Werror -Ilib/TarjetaTransporte -Itest/test_tarjeta424 \
+    lib/TarjetaTransporte/Claves424.cpp lib/TarjetaTransporte/Ev2.cpp lib/TarjetaTransporte/Tarjeta424.cpp \
+    test_host/test_tarjeta424.cpp -lmbedcrypto -o /tmp/subepe-41-test-tarjeta424
+/tmp/subepe-41-test-tarjeta424
