@@ -765,7 +765,7 @@ Todas las rutas empiezan por `/api/` y requieren la cabecera
 | `GET /api/cuentas/?documento=...` | Operador | Busca una cuenta por DNI |
 | `GET /api/cuentas/{id}/` | Operador | Cuenta, tarjetas y últimos movimientos |
 | `POST /api/cuentas/{id}/bloquear/` | Operador | Bloquea todas las tarjetas activas de la cuenta |
-| `POST /api/recargas/` | Operador | Recarga remota (`documento`) o en punto (`tarjeta`, `uid`, `recarga_en_tarjeta`) |
+| `POST /api/recargas/` | Operador | Recarga remota (`documento`) o en punto (`tarjeta`, `uid`, `recarga_en_tarjeta` y `clave` opcional: un reintento con la misma clave en 15 min no abona dos veces; responde `repetida`) |
 | `POST /api/recargas/entregas/` | Operador | Confirma que el punto de recarga grabó la tarjeta |
 
 Ejemplo de sincronización:

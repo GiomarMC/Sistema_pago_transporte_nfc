@@ -90,6 +90,8 @@ class Recarga(models.Model):
     reembolsada_en = models.DateTimeField(null=True, blank=True)
     aplicada_por = models.PositiveIntegerField(null=True, blank=True)
     tarjeta = models.ForeignKey(Tarjeta, null=True, blank=True, on_delete=models.PROTECT)
+    clave = models.CharField(max_length=64, blank=True, default="",
+                             help_text="Clave del punto de recarga para no abonar dos veces un reintento (#271)")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["cuenta", "seq"], name="recarga_seq_unica")]

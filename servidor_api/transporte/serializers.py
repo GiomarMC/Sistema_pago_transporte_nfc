@@ -50,6 +50,8 @@ class RecargaSerializer(serializers.Serializer):
     tarjeta = serializers.IntegerField(required=False)
     uid = serializers.CharField(max_length=20, required=False)
     recarga_en_tarjeta = serializers.IntegerField(required=False, min_value=0)
+    clave = serializers.RegexField(r"^[0-9a-f]{32,64}$", required=False, allow_blank=True,
+                                   help_text="en punto: la misma en cada reintento (no abona dos veces)")
 
     def validate(self, datos):
         remota = "documento" in datos

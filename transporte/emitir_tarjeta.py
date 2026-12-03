@@ -216,6 +216,20 @@ def main():
     for solicitud_id in confirmacion.get("reposiciones_entregadas", []):
         print(f"  Reposición:  solicitud n.º {solicitud_id} entregada")
 
+    # La recarga va antes del comprobante: abrir el navegador tarda y la tarjeta se queda esperando (#271)
+    if recarga:
+        try:
+            _, saldo, _, _ = recargar_tarjeta(t, recarga)
+            print(f"  Recarga:     {formato_soles(recarga)} -> saldo {formato_soles(saldo)}")
+        except (ErrorRecarga, ErrorTarjeta, SinConexion) as e:
+            print(f"[!] La tarjeta quedó emitida, pero la recarga inicial falló: {e}")
+            abonada = e.abonada if isinstance(e, ErrorRecarga) else False
+            if abonada is None:
+                print("    Repítela antes de 15 minutos con la tarjeta en el lector (no se abonará "
+                      "dos veces):  python3 recargar.py --monto " + args.saldo)
+            elif not abonada:
+                print("    Repítela con:  python3 recargar.py --monto " + args.saldo)
+
     codigo = confirmacion.get("codigo_activacion")
     if codigo:
         print(f"  Activación:  {codigo} (vence {confirmacion['codigo_expira']})")
@@ -228,13 +242,6 @@ def main():
             except (ErrorAPI, SinConexion, OSError) as e:
                 print(f"[!] La tarjeta está emitida, pero no se pudo abrir el comprobante: {e}")
 
-    if recarga:
-        try:
-            _, saldo, _, _ = recargar_tarjeta(t, recarga)
-            print(f"  Recarga:     {formato_soles(recarga)} -> saldo {formato_soles(saldo)}")
-        except (ErrorRecarga, ErrorTarjeta, SinConexion) as e:
-            print(f"[!] La tarjeta quedó emitida, pero la recarga inicial falló: {e}")
-            print("    Repítela con:  python3 recargar.py --monto " + args.saldo)
     t.cerrar()
 
 
