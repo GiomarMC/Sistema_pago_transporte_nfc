@@ -1,5 +1,6 @@
 import {api, simulado} from './cliente.js';
 import {$, soles, fecha, escapar, ruta, navegar, aviso, confirmar, error, claveValida, luhn, movimientoHTML} from './app.js';
+import {estadoReposicion} from './reposicion.js';
 import {leerIntento, prepararIntento, guardarOrden, cerrarIntento} from './intentos.js';
 
 const pagina = document.body.dataset.pagina;
@@ -157,19 +158,20 @@ if (pagina === 'tarjeta') {
       poner('#ultimo', t?.ultimo_uso ? `Último uso: ${fecha(t.ultimo_uso)}` : 'Sin uso reciente');
       $('#mostrar-bloqueo').hidden = estadoTarjeta !== 'activa';
       if (estadoTarjeta !== 'activa') $('#bloqueo').hidden = true;
-      const s = solicitudes[0];
-      poner('#reposicion', s ? `Solicitud ${s.estado}. ${s.estado === 'lista' ? 'Puedes recogerla con tu DNI.' : s.estado === 'entregada' ? 'Tarjeta entregada.' : 'Te avisaremos cuando esté lista.'}` : estadoTarjeta === 'bloqueada' ? 'Aún no tienes una solicitud.' : 'Disponible después de bloquear la tarjeta.');
-      $('#solicitar').hidden = estadoTarjeta !== 'bloqueada' || Boolean(s);
+      const reposicion = estadoReposicion(t, solicitudes);
+      poner('#reposicion', reposicion.texto);
+      $('#solicitar').hidden = !reposicion.solicitar;
+      $('#ayuda-reposicion').hidden = !reposicion.ayuda;
     } catch (exc) { mostrarError(exc); }
   }
   $('#mostrar-bloqueo').onclick = () => { $('#bloqueo').hidden = false; $('#mostrar-bloqueo').hidden = true; $('#motivo').focus(); };
   if (new URLSearchParams(location.search).get('bloquear') === '1') $('#bloqueo').hidden = false;
   $('#form-bloqueo').onsubmit = async ev => {
-    ev.preventDefault();
+    ev.preventDefault(); $('#error').hidden = true;
     try { await api.bloquear({id: tarjetaId, motivo: $('#motivo').value, clave: $('#clave').value}); aviso('Tarjeta bloqueada.'); cargar(); }
     catch (exc) { mostrarError(exc); }
   };
-  $('#solicitar').onclick = async () => { try { await api.solicitarReposicion({tarjeta_id: tarjetaId}); aviso('Reposición solicitada.'); cargar(); } catch (exc) { mostrarError(exc); } };
+  $('#solicitar').onclick = async () => { $('#error').hidden = true; try { await api.solicitarReposicion({tarjeta_id: tarjetaId}); aviso('Reposición solicitada.'); cargar(); } catch (exc) { mostrarError(exc); } };
   cargar();
 }
 

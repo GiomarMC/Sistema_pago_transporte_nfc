@@ -45,7 +45,7 @@ class PaginasPortalTests(SimpleTestCase):
 
     def test_archivos_estaticos_del_portal(self):
         for nombre in ("css/portal.css", "js/api-simulada.js", "js/api.js", "js/cliente.js",
-                       "js/app.js", "js/paginas.js", "js/intentos.js"):
+                       "js/app.js", "js/paginas.js", "js/intentos.js", "js/reposicion.js"):
             with self.subTest(nombre=nombre):
                 self.assertIsNotNone(finders.find(f"portal/{nombre}"))
 
