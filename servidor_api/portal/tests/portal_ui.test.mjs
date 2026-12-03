@@ -192,3 +192,27 @@ test("la clave de compra sobrevive una recarga de página y se cierra solo con s
   descartarIntento(almacen, "compra");
   assert.equal(leerIntento(almacen, "compra"), null);
 });
+
+// ------------------------------------------------------------- Textos de «Mi tarjeta»
+
+test("reposición: cada estado tiene su texto, y una entregada de otra tarjeta no tapa el botón", async () => {
+  const { estadoReposicion } = await import(new URL("reposicion.js", DIR_JS));
+  const activa = { id: 2, estado: "activa" }, bloqueada = { id: 1, estado: "bloqueada" };
+  const sol = (estado, tarjeta_id = 1, tarjeta_nueva_id = null) => ({ id: 9, tarjeta_id, tarjeta_nueva_id, estado });
+
+  assert.deepEqual(estadoReposicion(activa, []), { texto: "Disponible después de bloquear la tarjeta.", solicitar: false, ayuda: false });
+  assert.deepEqual(estadoReposicion(bloqueada, []), { texto: "Aún no has pedido una reposición.", solicitar: true, ayuda: true });
+  const solicitada = estadoReposicion(bloqueada, [sol("solicitada")]);
+  assert.equal(solicitada.texto, "Reposición solicitada. Te avisaremos cuando esté lista.");
+  assert.equal(solicitada.solicitar, false);
+  assert.equal(solicitada.ayuda, true);
+  assert.equal(estadoReposicion(bloqueada, [sol("lista")]).ayuda, false);
+  assert.match(estadoReposicion(bloqueada, [sol("lista")]).texto, /está lista/);
+  // Tras la entrega, el portal muestra la tarjeta nueva: sin «Solicitud entregada. Tarjeta entregada.» ni la ayuda
+  assert.deepEqual(estadoReposicion(activa, [sol("entregada", 1, 2)]),
+    { texto: "Esta es tu tarjeta de reemplazo: ya la recibiste.", solicitar: false, ayuda: false });
+  // Si luego se bloquea la de reemplazo, la solicitud vieja (de la tarjeta 1) no impide pedir otra
+  assert.equal(estadoReposicion({ id: 2, estado: "bloqueada" }, [sol("entregada", 1, 2)]).solicitar, true);
+  for (const r of [solicitada, estadoReposicion(bloqueada, [sol("lista")]), estadoReposicion(activa, [sol("entregada", 1, 2)])])
+    assert.doesNotMatch(r.texto, /Solicitud (solicitada|entregada)/);
+});
