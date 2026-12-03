@@ -153,6 +153,31 @@ def crear_recarga(id_cuenta, monto, origen) -> Recarga:
     return recarga
 
 
+# Un reintento del punto de recarga (respuesta perdida, grabación fallida) llega con la misma clave.
+# Pasado este tiempo, la misma clave es una recarga nueva: el cliente volvió otro día con la tarjeta
+# en el mismo estado y paga otra vez.
+VENTANA_REINTENTO = timedelta(minutes=15)
+
+
+@transaction.atomic
+def crear_recarga_en_punto(id_cuenta, monto, clave="") -> tuple[Recarga, bool]:
+    """Recarga en punto de recarga. Con `clave`, un reintento en VENTANA_REINTENTO devuelve la
+    recarga ya creada en vez de abonar otra vez. Devuelve (recarga, repetida)."""
+    if clave:
+        _cuenta_bloqueada(id_cuenta)  # dos reintentos a la vez no crean dos recargas
+        previa = Recarga.objects.filter(cuenta_id=id_cuenta, clave=clave, origen="punto",
+                                        creada__gte=timezone.now() - VENTANA_REINTENTO).first()
+        if previa is not None:
+            if previa.monto != monto:
+                raise ErrorNegocio("esa clave de recarga ya se usó con otro monto")
+            return previa, True
+    recarga = crear_recarga(id_cuenta, monto, "punto")
+    if clave:
+        recarga.clave = clave
+        recarga.save(update_fields=["clave"])
+    return recarga, False
+
+
 def recargas_para_tarjeta(id_cuenta, ultima_en_tarjeta):
     """Recargas correlativas posteriores a la última que tiene la tarjeta.
     Devuelve (monto total, hasta_seq)."""

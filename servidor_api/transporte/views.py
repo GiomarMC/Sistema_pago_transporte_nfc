@@ -213,18 +213,19 @@ def recargas(request):
     if tarjeta.estado != Tarjeta.Estado.ACTIVA or tarjeta.uid != d["uid"].upper():
         return _conflicto("tarjeta no activa: no se recarga (el saldo se recupera emitiendo "
                           "una tarjeta nueva para la cuenta)")
-    recarga = None
+    recarga, repetida = None, False
     if d["monto"]:
         try:
-            recarga = servicios.crear_recarga(tarjeta.cuenta_id, d["monto"], "punto")
+            recarga, repetida = servicios.crear_recarga_en_punto(tarjeta.cuenta_id, d["monto"],
+                                                                 d.get("clave", ""))
         except servicios.ErrorNegocio as e:
             return _conflicto(e)
     abono, hasta = servicios.recargas_para_tarjeta(tarjeta.cuenta_id, d["recarga_en_tarjeta"])
     tarjeta.cuenta.refresh_from_db()
     return Response({"recarga": RecargaSalida(recarga).data if recarga else None,
-                     "abono": abono, "hasta_seq": hasta,
+                     "repetida": repetida, "abono": abono, "hasta_seq": hasta,
                      "cuenta": CuentaSalida(tarjeta.cuenta).data},
-                    status=status.HTTP_201_CREATED if recarga else status.HTTP_200_OK)
+                    status=status.HTTP_201_CREATED if recarga and not repetida else status.HTTP_200_OK)
 
 
 @api_view(["POST"])
