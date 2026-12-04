@@ -239,6 +239,7 @@ n.º de cuenta. El resto está en el servidor.
     |-- validador.py               Validador del bus
     |-- emitir_tarjeta.py          Emisión de tarjetas
     |-- recargar.py                Recargas (remota y en punto)
+    |-- atencion.py                Programa con ventana para atención (emitir, reemplazar, recargar, leer)
     |-- leer_tarjeta.py            Consulta de una tarjeta
     |-- bloquear_tarjeta.py        Bloqueo por robo o pérdida
     |-- restablecer_tarjeta.py     Deja una tarjeta de pruebas como de fábrica
@@ -699,6 +700,21 @@ python3 emitir_tarjeta.py --cuenta 1
 # Reemitir una tarjeta que ya estaba emitida
 python3 emitir_tarjeta.py --cuenta 1 --forzar
 ```
+
+### Programa de atención (ventana)
+
+```bash
+python3 atencion.py
+```
+
+Ventana con pestañas para el PC de atención, con la misma lógica que `emitir_tarjeta.py`,
+`recargar.py` y `leer_tarjeta.py` (solo biblioteca estándar, Tkinter): **Emitir tarjeta**
+(cliente nuevo, con saldo inicial opcional y comprobante), **Tarjeta de reemplazo** (busca la
+cuenta por DNI o n.º de cuenta, muestra titular, saldo y tarjetas, y bloquea las anteriores al
+emitir), **Recargar** (en punto, con la tarjeta en el lector) y **Leer tarjeta**. Cada acción
+pide acercar la tarjeta y se puede cancelar mientras se espera. Al arrancar comprueba que existan
+`claves/clave_maestra.bin` (32 bytes) y `api.json`; si no, avisa y no deja operar (no crea una
+clave maestra nueva).
 
 ### Validador del bus
 
