@@ -52,6 +52,8 @@ class CarpetaPaquetes {
 
   size_t cantidad() const { return indice_.size(); }
   size_t registrosDelDiario() const { return registros_; }
+  // Suelta el diario abierto (antes de desmontar la microSD); el siguiente anotar() lo reescribe y lo reabre
+  void soltar() { diario_.reset(); }
 
  protected:
   struct Entrada {

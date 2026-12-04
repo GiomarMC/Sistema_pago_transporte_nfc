@@ -66,6 +66,8 @@ class ListaNegra {
   bool iniciar();
 
   bool bloqueada(uint32_t id);
+  // Suelta /lista_negra.bin (antes de desmontar la microSD); la siguiente consulta lo reabre
+  void soltar() { archivo_.reset(); }
   size_t cantidad() const { return cuenta_; }
   uint32_t generacion() const { return generacion_; }
 

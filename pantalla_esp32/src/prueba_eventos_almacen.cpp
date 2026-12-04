@@ -155,7 +155,8 @@ void uso_normal() {
   a->marcarSubidos(7);
   Serial.printf("  MEDIDA marcarSubidos(): %lu ms\n", (unsigned long)(ms() - t0));
   comprueba(a->pendientes() == 2, "confirmados hasta el 7: quedan 2 (8 y 9)");
-  // el acuse solo guardó el estado; compactar la cola es trabajo de mantenimiento(), con el lector libre
+  // el acuse solo guardó el estado; compactar la cola es trabajo de mantenimiento(), con el lector libre. Con tan
+  // pocos registros (menos del umbral de 256) no hay nada que compactar
   uint32_t pasos = 0, peor = 0;
   for (int i = 0; i < 10; i++) {
     t0 = ms();
@@ -165,7 +166,7 @@ void uso_normal() {
     if (t > peor) peor = t;
   }
   Serial.printf("  MEDIDA mantenimiento(): %lu pasos, el más largo %lu ms\n", (unsigned long)pasos, (unsigned long)peor);
-  comprueba(pasos == 1 && !a->mantenimiento(), "compactar con registros que quedan es un solo paso");
+  comprueba(pasos == 0 && !a->mantenimiento(), "con pocos registros el acuse no deja compactación pendiente");
   a.reset(new Almacen);
   comprueba(a->iniciar() && a->pendientes() == 2 && a->existeViaje(2000, 3), "tras reiniciar: 2 pendientes y la operación de la tarjeta se recuerda");
   ids.clear();
@@ -176,7 +177,7 @@ void uso_normal() {
   comprueba(a->registrarViaje(1795000200, 2000, "04A1B2C3D4E5F6", 130, 370, 4, 2, 0), "otro viaje con la cola vacía");
   ids.clear();
   a->eventosPendientes(50, ids);
-  comprueba(ids.size() == 1 && ids[0] == 10, "con la cola compactada los ids siguen (el 10)");
+  comprueba(ids.size() == 1 && ids[0] == 10, "con todo confirmado los ids siguen (el 10)");
 }
 
 void setup() {

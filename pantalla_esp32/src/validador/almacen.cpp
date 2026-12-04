@@ -11,7 +11,7 @@ namespace {
 // microSD en el segundo bus SPI (HSPI), para no interferir con la pantalla
 constexpr int8_t SD_SCK = 14, SD_MOSI = 13, SD_MISO = 27, SD_CS = 26;
 #ifndef MAX_ARCHIVOS_ABIERTOS
-#define MAX_ARCHIVOS_ABIERTOS 7
+#define MAX_ARCHIVOS_ABIERTOS 8
 #endif
 SPIClass spiSD(HSPI);
 
@@ -81,13 +81,18 @@ bool Almacen::montar() {
   recargas_.soltar();
   tarifasBin_.soltar();
   consumo_.soltar();
+  cola_.soltar();
+  listaNegraBin_.soltar();
+  ajenos_.soltar();
+  firmados_.soltar();
   for (uint32_t hz : relojes) {
     SD.end();
     spiSD.end();
     spiSD.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
-    // Hasta 7 archivos abiertos a la vez (por defecto 5): el estado y el consumo se quedan abiertos entre guardados
-    // (#129) y quedan los 5 de antes para lo demás. Cada hueco reserva 4 KB al montar: con 10, a TLS no le quedaba
-    // memoria para conectar
+    // Hasta 8 archivos abiertos a la vez (por defecto 5): se quedan abiertos entre usos el estado, el consumo, la lista
+    // negra, los ajenos, los firmados y eventos.bin (#129), y quedan 2 para los transitorios (temporales de
+    // ArchivoRanuras::rehacer, aplicación de LISTAS, /ultima_op.txt...). Cada hueco reserva ~4 KB al montar: con 10, a
+    // TLS no le quedaba memoria para conectar; con 8 falta comprobarlo en la placa
     if (SD.begin(SD_CS, spiSD, hz, "/sd", MAX_ARCHIVOS_ABIERTOS)) {
       relojSd_ = hz;
       Serial.printf("microSD: montada a %lu MHz\n", (unsigned long)(hz / 1000000));

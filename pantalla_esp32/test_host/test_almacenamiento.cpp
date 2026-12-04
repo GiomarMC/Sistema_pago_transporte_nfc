@@ -218,7 +218,7 @@ void colaBasica() {
   FsFalso fs;
   EstadoPersistente est(fs);
   est.cargar();
-  ColaEventos cola(fs, est, alIncidencia);
+  ColaEventos cola(fs, est, alIncidencia, 1000, 50);
   assert(cola.iniciar() && cola.registros() == 0 && cola.siguienteId() == 1);
 
   std::vector<sp::Evento> guardados;
@@ -236,7 +236,7 @@ void colaBasica() {
   assert(cola.leerDesde(95, sal, 30) == 5 && sal[0].idEvento == 96 && igual(sal[4], guardados[99]));
   assert(cola.leerDesde(100, sal, 30) == 0);
 
-  // Un acuse de menos de la mitad no compacta; de más de la mitad sí
+  // Un acuse de menos de la mitad no reescribe; de más de la mitad sí (con 50 o más registros: límite de la prueba)
   assert(cola.acusarHasta(40) && cola.registros() == 100 && cola.compactaciones() == 0);
   assert(cola.acusarHasta(60) && cola.registros() == 40 && cola.compactaciones() == 1);
   assert(cola.pendientes() == 40 && cola.leerDesde(60, sal, 30) == 30 && sal[0].idEvento == 61 && igual(sal[0], guardados[60]));
@@ -245,11 +245,11 @@ void colaBasica() {
   // Los ids siguen donde iban, incluso con todo confirmado y el archivo vacío, y tras reiniciar
   sp::Evento e = evento(101);
   assert(cola.agregar(e) && e.idEvento == 101);
-  assert(cola.acusarHasta(101) && cola.registros() == 0 && cola.pendientes() == 0);
+  assert(cola.acusarHasta(101) && cola.registros() == 41 && cola.pendientes() == 0);  // 41 < límite: no se reescribe
   EstadoPersistente est2(fs);
   est2.cargar();
-  ColaEventos cola2(fs, est2, alIncidencia);
-  assert(cola2.iniciar() && cola2.registros() == 0 && cola2.siguienteId() == 102);
+  ColaEventos cola2(fs, est2, alIncidencia, 1000, 50);
+  assert(cola2.iniciar() && cola2.registros() == 41 && cola2.siguienteId() == 102);
   sp::Evento f = evento(102);
   assert(cola2.agregar(f) && f.idEvento == 102);
 }
@@ -258,7 +258,7 @@ void compactacionPorPasos() {
   FsFalso fs;
   EstadoPersistente est(fs);
   est.cargar();
-  ColaEventos cola(fs, est, alIncidencia);
+  ColaEventos cola(fs, est, alIncidencia, 1000, 50);
   cola.iniciar();
   for (uint32_t i = 1; i <= 100; i++) {
     sp::Evento e = evento(i);
@@ -290,7 +290,7 @@ void compactacionPorPasos() {
   {
     EstadoPersistente e2(fs2);
     e2.cargar();
-    ColaEventos c2(fs2, e2, alIncidencia);
+    ColaEventos c2(fs2, e2, alIncidencia, 1000, 5);
     c2.iniciar();
     for (uint32_t i = 1; i <= 10; i++) {
       sp::Evento e = evento(i);
@@ -300,7 +300,7 @@ void compactacionPorPasos() {
   }
   EstadoPersistente e3(fs2);
   e3.cargar();
-  ColaEventos c3(fs2, e3, alIncidencia);
+  ColaEventos c3(fs2, e3, alIncidencia, 1000, 5);
   assert(c3.iniciar() && c3.compactacionPendiente() && c3.registros() == 10);
   assert(c3.compactarPaso() && c3.registros() == 2 && !c3.compactacionPendiente() && c3.siguienteId() == 11);
 
@@ -311,7 +311,7 @@ void compactacionPorPasos() {
     {
       EstadoPersistente e(fs3);
       e.cargar();
-      ColaEventos c(fs3, e, alIncidencia);
+      ColaEventos c(fs3, e, alIncidencia, 1000, 50);
       c.iniciar();
       for (uint32_t i = 1; i <= 100; i++) {
         sp::Evento ev = evento(i);
@@ -322,7 +322,7 @@ void compactacionPorPasos() {
     {
       EstadoPersistente e(fs3);
       e.cargar();
-      ColaEventos c(fs3, e, alIncidencia);
+      ColaEventos c(fs3, e, alIncidencia, 1000, 50);
       c.iniciar();
       fs3.programarCorte(k);
       try {
@@ -339,7 +339,7 @@ void compactacionPorPasos() {
     fs3.aplicarCorte();
     EstadoPersistente e(fs3);
     e.cargar();
-    ColaEventos c(fs3, e, alIncidencia);
+    ColaEventos c(fs3, e, alIncidencia, 1000, 50);
     assert(c.iniciar() && c.ultimoId() == 100 && c.siguienteId() == 101);
     const uint32_t acusado = e.estado().hastaAcusado;
     assert(acusado == 0 || acusado == 60);
@@ -436,7 +436,7 @@ void compactacionCorteEnCadaOperacion() {
     {
       EstadoPersistente est(fs);
       est.cargar();
-      ColaEventos cola(fs, est, alIncidencia);
+      ColaEventos cola(fs, est, alIncidencia, 1000, 50);
       cola.iniciar();
       for (uint32_t i = 1; i <= 100; i++) {
         sp::Evento e = evento(i);
@@ -449,7 +449,7 @@ void compactacionCorteEnCadaOperacion() {
     {
       EstadoPersistente est(fs);
       est.cargar();
-      ColaEventos cola(fs, est, alIncidencia);
+      ColaEventos cola(fs, est, alIncidencia, 1000, 50);
       cola.iniciar();
       fs.programarCorte(k);
       try {
@@ -463,7 +463,7 @@ void compactacionCorteEnCadaOperacion() {
 
     EstadoPersistente est(fs);
     est.cargar();
-    ColaEventos cola(fs, est, alIncidencia);
+    ColaEventos cola(fs, est, alIncidencia, 1000, 50);
     assert(cola.iniciar());
     assert(cola.siguienteId() == 101 && cola.ultimoId() == 100);
     const uint32_t acusado = est.estado().hastaAcusado;
@@ -490,7 +490,7 @@ void veinteCortesEnCobrosConsecutivos() {
     {
       EstadoPersistente est(fs);
       est.cargar();
-      ColaEventos cola(fs, est, alIncidencia);
+      ColaEventos cola(fs, est, alIncidencia, 8, 20);
       assert(cola.iniciar());
 
       // Todo cobro confirmado antes sigue ahí (los que el servidor ya confirmó pueden estar compactados)
@@ -523,9 +523,288 @@ void veinteCortesEnCobrosConsecutivos() {
   // Tras el último corte, también
   EstadoPersistente est(fs);
   est.cargar();
-  ColaEventos cola(fs, est, alIncidencia);
+  ColaEventos cola(fs, est, alIncidencia, 8, 20);
   assert(cola.iniciar());
   assert(!confirmados.empty() && cola.ultimoId() >= confirmados.back().idEvento);
+}
+
+// #129: con los valores por defecto un acuse tras cada viaje no compacta, y el archivo se abre una sola vez
+void sinCompactarTrasCadaAcuse() {
+  FsFalso fs;
+  EstadoPersistente est(fs);
+  est.cargar();
+  ColaEventos cola(fs, est, alIncidencia);  // umbral 256 y límite 2048
+  assert(cola.iniciar());
+  long editar = 0, lecturas = 0;  // el estado también abre en EDITAR: se cuenta desde el segundo viaje
+  for (uint32_t i = 1; i <= 200; i++) {
+    if (i == 2) {
+      editar = fs.aperturasEditar;
+      lecturas = fs.lecturas;
+    }
+    sp::Evento e = evento(i);
+    assert(cola.agregar(e) && e.idEvento == i);
+    sp::Evento sal[1];
+    assert(cola.leerDesde(i - 1, sal, 1) == 1 && igual(sal[0], e));
+    assert(cola.acusarHasta(i) && !cola.compactacionPendiente());  // todo confirmado tras cada viaje
+    assert(cola.compactaciones() == 0 && cola.registros() == i);
+  }
+  assert(fs.aperturasEditar == editar && fs.lecturas == lecturas);  // ni agregar ni leerDesde abrieron el archivo
+  assert(fs.archivos[ColaEventos::ARCHIVO].durable.size() == 200 * sp::TAM_EVENTO);
+}
+
+// Al llegar al umbral con todo confirmado se vacía en dos pasos y los ids siguen
+void vaciarAlLlegarAlUmbral() {
+  FsFalso fs;
+  EstadoPersistente est(fs);
+  est.cargar();
+  ColaEventos cola(fs, est, alIncidencia, 20, 1000);
+  cola.iniciar();
+  for (uint32_t i = 1; i <= 19; i++) {
+    sp::Evento e = evento(i);
+    assert(cola.agregar(e));
+    assert(cola.acusarHasta(i, false) && !cola.compactacionPendiente());
+  }
+  sp::Evento e20 = evento(20);
+  assert(cola.agregar(e20));
+  assert(cola.acusarHasta(20, false) && cola.compactacionPendiente() && cola.registros() == 20);
+  assert(cola.compactarPaso() && est.estado().siguienteId == 21 && cola.registros() == 20);  // paso 1: siguiente_id
+  assert(cola.compactarPaso() && cola.registros() == 0 && !cola.compactacionPendiente() && cola.compactaciones() == 1);
+  assert(fs.archivos[ColaEventos::ARCHIVO].durable.empty());
+  assert(!fs.existe(ColaEventos::TEMPORAL));
+  sp::Evento e21 = evento(21);
+  assert(cola.agregar(e21) && e21.idEvento == 21 && cola.registros() == 1);
+  sp::Evento sal[2];
+  assert(cola.leerDesde(0, sal, 2) == 1 && igual(sal[0], e21));
+  // tras reiniciar, igual
+  EstadoPersistente est2(fs);
+  est2.cargar();
+  ColaEventos c2(fs, est2, alIncidencia, 20, 1000);
+  assert(c2.iniciar() && c2.registros() == 1 && c2.siguienteId() == 22 && !c2.compactacionPendiente());
+}
+
+// Un corte de energía en cada operación del vaciado: ni ids repetidos ni registros sin confirmar perdidos
+void vaciadoCorteEnCadaOperacion() {
+  int cortes = 0;
+  for (long k = 0;; k++) {
+    FsFalso fs;
+    {
+      EstadoPersistente est(fs);
+      est.cargar();
+      ColaEventos cola(fs, est, alIncidencia, 20, 1000);
+      cola.iniciar();
+      for (uint32_t i = 1; i <= 20; i++) {
+        sp::Evento e = evento(i);
+        assert(cola.agregar(e));
+      }
+    }
+    bool cortado = false;
+    {
+      EstadoPersistente est(fs);
+      est.cargar();
+      ColaEventos cola(fs, est, alIncidencia, 20, 1000);
+      cola.iniciar();
+      fs.programarCorte(k);
+      try {
+        cola.acusarHasta(20, false);
+        cola.compactarPaso();
+        cola.compactarPaso();
+      } catch (CorteDeEnergia &) {
+        cortado = true;
+      }
+    }
+    fs.sinCorte();
+    if (!cortado) break;
+    cortes++;
+    fs.aplicarCorte();
+    EstadoPersistente est(fs);
+    est.cargar();
+    ColaEventos cola(fs, est, alIncidencia, 20, 1000);
+    assert(cola.iniciar() && cola.ultimoId() == 20 && cola.siguienteId() == 21);
+    const uint32_t acusado = est.estado().hastaAcusado;
+    assert(acusado == 0 || acusado == 20);
+    sp::Evento s[20];
+    const size_t n = cola.leerDesde(acusado, s, 20);
+    assert(n == 20 - acusado);  // los eventos sin confirmar están todos
+    for (size_t i = 0; i < n; i++) assert(s[i].idEvento == acusado + 1 + i);
+    // si quedaron los 20 registros confirmados, al arrancar el vaciado sigue pendiente y se completa
+    if (acusado == 20 && cola.registros() == 20) assert(cola.compactacionPendiente());
+    while (cola.compactacionPendiente()) assert(cola.compactarPaso());
+    sp::Evento e = evento(21);
+    assert(cola.agregar(e) && e.idEvento == 21);  // el id no se repite
+  }
+  assert(cortes >= 4);
+}
+
+// Atasco sin conexión: pasado el límite y con la mitad confirmada se reescribe (por el temporal)
+void atascoReescribe() {
+  FsFalso fs;
+  EstadoPersistente est(fs);
+  est.cargar();
+  ColaEventos cola(fs, est, alIncidencia, 1000, 30);
+  cola.iniciar();
+  for (uint32_t i = 1; i <= 40; i++) {
+    sp::Evento e = evento(i);
+    assert(cola.agregar(e));
+  }
+  assert(cola.acusarHasta(10) && cola.registros() == 40);  // menos de la mitad
+  assert(cola.acusarHasta(25) && cola.registros() == 15 && cola.compactaciones() == 1);
+  assert(cola.pendientes() == 15 && !fs.existe(ColaEventos::TEMPORAL));
+  sp::Evento s[20];
+  assert(cola.leerDesde(25, s, 20) == 15 && s[0].idEvento == 26 && s[14].idEvento == 40);
+  sp::Evento e = evento(41);
+  assert(cola.agregar(e) && e.idEvento == 41);
+
+  // por debajo del límite no se reescribe aunque haya más de la mitad confirmada
+  FsFalso fs2;
+  EstadoPersistente est2(fs2);
+  est2.cargar();
+  ColaEventos c2(fs2, est2, alIncidencia, 1000, 50);
+  c2.iniciar();
+  for (uint32_t i = 1; i <= 40; i++) {
+    sp::Evento ev = evento(i);
+    assert(c2.agregar(ev));
+  }
+  assert(c2.acusarHasta(25) && c2.registros() == 40 && !c2.compactacionPendiente());
+}
+
+// El servidor confirma de más y entra un cobro antes de compactarPaso(): se vacía primero, sin ids salteados
+void agregarConVaciadoPendiente() {
+  FsFalso fs;
+  EstadoPersistente est(fs);
+  est.cargar();
+  ColaEventos cola(fs, est, alIncidencia);
+  cola.iniciar();
+  for (uint32_t i = 1; i <= 3; i++) {
+    sp::Evento e = evento(i);
+    assert(cola.agregar(e));
+  }
+  assert(cola.acusarHasta(8, false) && cola.compactacionPendiente() && cola.ultimoId() == 8);
+  sp::Evento n = evento(9);
+  assert(cola.agregar(n) && n.idEvento == 9 && cola.registros() == 1 && cola.pendientes() == 1);
+  sp::Evento sal[2];
+  assert(cola.leerDesde(cola.ultimoAcusado(), sal, 2) == 1 && igual(sal[0], n));
+  assert(!cola.compactacionPendiente());
+  assert(cola.acusarHasta(9) && cola.pendientes() == 0);
+  sp::Evento m = evento(10);
+  assert(cola.agregar(m) && m.idEvento == 10 && cola.leerDesde(9, sal, 2) == 1 && igual(sal[0], m));
+
+  // con un corte de energía en cada operación de ese agregar
+  int cortes = 0;
+  for (long k = 0;; k++) {
+    FsFalso f;
+    {
+      EstadoPersistente e(f);
+      e.cargar();
+      ColaEventos c(f, e, alIncidencia);
+      c.iniciar();
+      for (uint32_t i = 1; i <= 3; i++) {
+        sp::Evento ev = evento(i);
+        assert(c.agregar(ev));
+      }
+      assert(c.acusarHasta(8, false));
+    }
+    bool cortado = false, devuelto = false;
+    sp::Evento nuevo = evento(9);
+    {
+      EstadoPersistente e(f);
+      e.cargar();
+      ColaEventos c(f, e, alIncidencia);
+      c.iniciar();
+      f.programarCorte(k);
+      try {
+        devuelto = c.agregar(nuevo);
+      } catch (CorteDeEnergia &) {
+        cortado = true;
+      }
+    }
+    f.sinCorte();
+    if (!cortado) break;
+    cortes++;
+    f.aplicarCorte();
+    EstadoPersistente e(f);
+    e.cargar();
+    ColaEventos c(f, e, alIncidencia);
+    assert(c.iniciar() && !devuelto && c.ultimoId() >= 8 && c.siguienteId() >= 9);
+    sp::Evento otro = evento(10);
+    assert(c.agregar(otro) && otro.idEvento >= 9);  // nunca se repite ni se baja de 9
+    sp::Evento s[4];
+    const size_t cuantos = c.leerDesde(8, s, 4);
+    assert(cuantos >= 1 && s[cuantos - 1].idEvento == otro.idEvento);
+    for (size_t i = 1; i < cuantos; i++) assert(s[i].idEvento == s[i - 1].idEvento + 1);
+  }
+  assert(cortes >= 2);
+
+  // ids no consecutivos por otra causa y registros sin confirmar: agregar() no trunca ni pierde nada
+  FsFalso g;
+  {
+    auto &arch = g.archivos[ColaEventos::ARCHIVO];
+    for (uint32_t id : {1, 2, 5, 6}) {
+      sp::Evento ev = evento(id);
+      ev.idEvento = id;
+      uint8_t r[sp::TAM_EVENTO];
+      assert(sp::eventoABytes(ev, r) != 0);
+      arch.durable.insert(arch.durable.end(), r, r + sizeof(r));
+    }
+    arch.cache = arch.durable;
+  }
+  EstadoPersistente eg(g);
+  eg.cargar();
+  ColaEventos cg(g, eg, alIncidencia);
+  assert(cg.iniciar() && cg.registros() == 4 && cg.ultimoId() == 6);
+  sp::Evento nuevoG = evento(7);
+  assert(cg.agregar(nuevoG) && nuevoG.idEvento == 7 && cg.registros() == 5);
+  assert(g.archivos[ColaEventos::ARCHIVO].durable.size() == 5 * sp::TAM_EVENTO);
+  assert(cg.compactaciones() == 0 && eg.estado().siguienteId != 8);  // no se vació ni se guardó siguiente_id
+}
+
+// Si una operación sobre el handle falla se suelta y se reabre en la siguiente llamada
+void reabrirTrasFalloDelHandle() {
+  FsFalso fs;
+  EstadoPersistente est(fs);
+  est.cargar();
+  ColaEventos cola(fs, est, alIncidencia);
+  cola.iniciar();
+  sp::Evento e1 = evento(1);
+  const long base = fs.aperturasEditar;
+  assert(cola.agregar(e1) && fs.aperturasEditar == base);
+  fs.agregarFalla = true;
+  sp::Evento e2 = evento(2);
+  assert(!cola.agregar(e2) && cola.registros() == 1);
+  fs.agregarFalla = false;
+  sp::Evento e3 = evento(3);
+  assert(cola.agregar(e3) && e3.idEvento == 2 && fs.aperturasEditar == base + 1);  // una sola reapertura
+  sp::Evento sal[3];
+  assert(cola.leerDesde(0, sal, 3) == 2 && igual(sal[0], e1) && igual(sal[1], e3));
+  sp::Evento e4 = evento(4);
+  assert(cola.agregar(e4) && fs.aperturasEditar == base + 1);  // y vuelve a ir con el handle abierto
+
+  // un resto de más de un registro tras el último (escritura rota de una versión anterior) se quita al reabrir
+  FsFalso fs2;
+  EstadoPersistente est2(fs2);
+  est2.cargar();
+  ColaEventos c2(fs2, est2, alIncidencia);
+  c2.iniciar();
+  sp::Evento a = evento(1);
+  assert(c2.agregar(a));
+  fs2.agregarFalla = true;
+  sp::Evento b = evento(2);
+  assert(!c2.agregar(b));
+  fs2.agregarFalla = false;
+  auto &arch = fs2.archivos[ColaEventos::ARCHIVO];
+  arch.cache.insert(arch.cache.end(), 100, 0xCD);  // sobra más de un registro
+  arch.durable = arch.cache;
+  sp::Evento c = evento(3);
+  assert(c2.agregar(c) && c.idEvento == 2);
+  assert(fs2.archivos[ColaEventos::ARCHIVO].durable.size() == 2 * sp::TAM_EVENTO);
+
+  // soltar() (antes de re-montar la microSD): la siguiente operación reabre sola
+  const long antes = fs2.aperturasEditar;
+  c2.soltar();
+  sp::Evento sal2[3];
+  assert(c2.leerDesde(0, sal2, 3) == 2 && fs2.aperturasEditar == antes + 1);
+  c2.soltar();
+  sp::Evento d = evento(4);
+  assert(c2.agregar(d) && d.idEvento == 3 && c2.registros() == 3 && fs2.aperturasEditar == antes + 2);
 }
 
 }  // namespace
@@ -546,5 +825,12 @@ int main() {
   escrituraFallidaNoDesalinea();
   compactacionCorteEnCadaOperacion();
   veinteCortesEnCobrosConsecutivos();
+  sinCompactarTrasCadaAcuse();
+  vaciarAlLlegarAlUmbral();
+  vaciadoCorteEnCadaOperacion();
+  atascoReescribe();
+  reabrirTrasFalloDelHandle();
+  agregarConVaciadoPendiente();
+  printf("  #129: eventos.bin abierto una vez, sin compactar tras cada acuse, vaciado al umbral con cortes, reescritura en atascos y reapertura OK\n");
   puts("M3-01/02 almacenamiento: estado atómico (50 cortes), cola binaria, compactación y 20 cortes en cobros OK");
 }

@@ -33,7 +33,7 @@ struct Piezas {
   PaquetesFirmados firmados;
   AplicadorListas aplicador;
   explicit Piezas(SistemaArchivos &fs)
-      : estado(fs), cola(fs, estado), ajenos(fs), lista(fs), recargas(fs), tarifas(fs), firmados(fs),
+      : estado(fs), cola(fs, estado, nullptr, 10), ajenos(fs), lista(fs), recargas(fs), tarifas(fs), firmados(fs),
         aplicador(estado, lista, recargas, tarifas, firmados) {
     estado.cargar();
     cola.iniciar();
@@ -190,11 +190,11 @@ void eventos_y_acuse() {
   // con el lector ocupado no se hace nada
   assert(b.escrituras([&] { assert(!b.alm->paso(false)); }) == 0 && b.p->cola.ultimoAcusado() == 0);
   // con el lector libre se guarda, una operación a la vez: primero el acuse, luego la compactación en dos pasos (todo
-  // quedó confirmado: guardar siguiente_id y reescribir el archivo)
+  // quedó confirmado y hay al menos 10 registros (umbral de la prueba): guardar siguiente_id y truncar el archivo)
   assert(b.alm->paso(true));
   assert(b.p->cola.ultimoAcusado() == 30 && b.p->cola.registros() == 30 && b.p->cola.compactacionPendiente());
   assert(b.alm->paso(true) && b.p->cola.registros() == 30);  // guardar siguiente_id
-  assert(b.alm->paso(true) && b.p->cola.registros() == 0);   // reescribir el archivo
+  assert(b.alm->paso(true) && b.p->cola.registros() == 0);   // truncar el archivo
   assert(!b.alm->trabajoPendiente() && !b.alm->paso(true));
   // y sobrevive a un reinicio, y los ids siguen sin saltos
   b.reiniciar();

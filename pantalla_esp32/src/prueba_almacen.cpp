@@ -103,7 +103,7 @@ void medirTiempos() {
   const uint32_t t = micros();
   const uint32_t antes = cola->registros();
   cola->acusarHasta(cola->ultimoId() > 5 ? cola->ultimoId() - 5 : 0);
-  Serial.printf("TIEMPOS acuse + compactacion: %lu ms (registros %lu -> %lu)\n", (unsigned long)((micros() - t) / 1000),
+  Serial.printf("TIEMPOS acuse + compactacion si toca: %lu ms (registros %lu -> %lu)\n", (unsigned long)((micros() - t) / 1000),
                 (unsigned long)antes, (unsigned long)cola->registros());
   const uint32_t t2 = micros();
   const uint32_t s = estado->siguienteSecuencia();
@@ -128,7 +128,7 @@ void setup() {
     return;
   }
   static EstadoPersistente est(archivos);
-  static ColaEventos c(archivos, est, incidencia);
+  static ColaEventos c(archivos, est, incidencia, 32, 128);  // umbrales pequeños: que la prueba compacte
   estado = &est;
   cola = &c;
 
