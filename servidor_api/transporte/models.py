@@ -7,6 +7,7 @@ Todos los montos están en céntimos de sol.
 """
 
 import secrets
+from datetime import datetime
 
 from django.conf import settings
 from django.core.validators import RegexValidator
@@ -42,6 +43,10 @@ class Cuenta(models.Model):
     tarifa = models.ForeignKey(Tarifa, on_delete=models.PROTECT)
     saldo = models.IntegerField(default=0, help_text="Céntimos de sol (saldo real)")
     creada = models.DateTimeField(auto_now_add=True)
+    # Correo para notificaciones. Solo se usa si está verificado (correo_verificado_en informado).
+    correo = models.EmailField(blank=True)
+    correo_verificado_en = models.DateTimeField(
+        null=True, blank=True, help_text="Cuándo confirmó el cliente su correo (vacío = no verificado)")
 
     def __str__(self):
         return f"{self.id} · {self.nombre} ({self.documento})"
@@ -63,6 +68,9 @@ class Tarjeta(models.Model):
     recarga_inicial = models.PositiveIntegerField(default=0)
     # La emisión creó la cuenta (si se cancela, la cuenta vacía se elimina)
     creo_cuenta = models.BooleanField(default=False)
+    # Mayor SDMReadCtr aceptado en la página /t (NTAG 424, SUN): un enlace con un
+    # contador igual o menor es una repetición y se rechaza (portal/enlace_sun.py)
+    contador_sdm = models.PositiveIntegerField(default=0)
 
     def __str__(self):
         return f"Tarjeta {self.id} · {self.uid} ({self.estado})"
@@ -79,8 +87,11 @@ class Recarga(models.Model):
     creada = models.DateTimeField(auto_now_add=True)
     aplicada_en = models.DateTimeField(null=True, blank=True,
                                        help_text="Cuándo llegó a la tarjeta (vacío = pendiente)")
+    reembolsada_en = models.DateTimeField(null=True, blank=True)
     aplicada_por = models.PositiveIntegerField(null=True, blank=True)
     tarjeta = models.ForeignKey(Tarjeta, null=True, blank=True, on_delete=models.PROTECT)
+    clave = models.CharField(max_length=64, blank=True, default="",
+                             help_text="Clave del punto de recarga para no abonar dos veces un reintento (#271)")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["cuenta", "seq"], name="recarga_seq_unica")]
@@ -150,6 +161,9 @@ class Validador(models.Model):
     usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                                    related_name="validador")
     ultima_sync = models.DateTimeField(null=True, blank=True)
+    # Estado de conexión del tópico MQTT sp/v/{n}/conexion (lo escribe registrar_conexion)
+    conexion_en = models.DateTimeField(null=True, blank=True)
+    conexion_activa = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
     clave_hmac = models.CharField(
         max_length=64, default=nueva_clave_hmac, editable=False,
@@ -179,6 +193,40 @@ class Validador(models.Model):
 
     def __str__(self):
         return f"Validador {self.numero} {self.descripcion}".strip()
+
+    # --- Lo último que dijo el validador en su HOLA (C1 5.4), para el panel ---
+    def _hola(self, campo):
+        return (self.ultimo_hola or {}).get(campo)
+
+    @property
+    def hola_en(self):
+        """Cuándo llegó el último HOLA (None si nunca)."""
+        recibido = self._hola("recibido")
+        return datetime.fromisoformat(recibido) if recibido else None
+
+    @property
+    def canal(self) -> str:
+        """Enlace del último HOLA; el 2 (4G) quedó reservado y sale como desconocido."""
+        enlace = self._hola("enlace")
+        if enlace is None:
+            return ""
+        return dict(self.Enlace.choices).get(enlace, "desconocido")
+
+    @property
+    def eventos_pendientes(self):
+        return self._hola("pendientes")
+
+    @property
+    def consumo_bytes(self):
+        """Bytes enviados y recibidos hoy, según el último HOLA."""
+        if self._hola("bytes_tx_hoy") is None:
+            return None
+        return self._hola("bytes_tx_hoy") + (self._hola("bytes_rx_hoy") or 0)
+
+    @property
+    def firmware(self):
+        """Versión de firmware (AAAAMMDD) del último HOLA."""
+        return self._hola("version_firmware")
 
     @property
     def clave_hmac_bytes(self) -> bytes:

@@ -31,5 +31,5 @@ jobs:
           node-version: "22"
       - name: OpenAPI válido
         run: npx --yes @redocly/cli@2 lint docs/contratos/api-cliente-v1.yaml
-      - name: Pruebas de api.js y api-simulada.js
+      - name: Pruebas de api.js, api-simulada.js y la interfaz del portal
         run: node --test servidor_api/portal/tests/*.test.mjs

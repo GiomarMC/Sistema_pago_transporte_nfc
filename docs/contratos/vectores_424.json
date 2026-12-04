@@ -1,0 +1,990 @@
+{
+  "descripcion": "Trazas APDU de la NTAG 424 DNA (M1-07, #41): el controlador Python real contra Simulador424 con azar fijo. UID, claves y datos son de prueba. Formato en la cabecera de transporte/generar_vectores_424.py.",
+  "ev2": {
+    "autenticacion": [
+      {
+        "fuente": "AN12196 §5.6, tabla 14",
+        "k": "00000000000000000000000000000000",
+        "rnd_a": "13c5db8a5930439fc3def9a4c675360f",
+        "rnd_b": "b9e2fc789b64bf237cccaa20ec7e6e48",
+        "e_rnd_b": "a04c124213c186f22399d33ac2a30215",
+        "parte2": "35c3e05a752e0144bac0de51c1f22c56b34408a23d8aea266cab947ea8e0118d",
+        "respuesta": "3fa64db5446d1f34cd6ea311167f5e4985b89690c04a05f17fa7ab2f08120663",
+        "ti": "9d00c4df",
+        "ses_auth_enc": "1309c877509e5a215007ff0ed19ca564",
+        "ses_auth_mac": "4c6626f5e72ea694202139295c7a7fc7"
+      }
+    ],
+    "comandos": [
+      {
+        "fuente": "AN12196 §5.9, tabla 18 (ChangeFileSettings del archivo 02)",
+        "clave_enc": "1309c877509e5a215007ff0ed19ca564",
+        "clave_mac": "4c6626f5e72ea694202139295c7a7fc7",
+        "ti": "9d00c4df",
+        "cmd_ctr": 1,
+        "ins": "5f",
+        "cabecera": "02",
+        "datos_claro": "4000e0c1f121200000430000430000",
+        "datos_cifrados": "61b6d97903566e84c3ae5274467e89ea",
+        "mac_comando": "d799b7c1a0ef7a04"
+      }
+    ],
+    "respuestas": [
+      {
+        "fuente": "AN12196 §5.8.2, tabla 17 (WriteData, CmdCtr 0)",
+        "clave_enc": "1309c877509e5a215007ff0ed19ca564",
+        "clave_mac": "4c6626f5e72ea694202139295c7a7fc7",
+        "ti": "9d00c4df",
+        "cmd_ctr": 1,
+        "codigo": 0,
+        "datos_claro": "",
+        "datos_cifrados": "",
+        "mac": "fc222e5f7a542452"
+      },
+      {
+        "fuente": "AN12196 §5.9, tabla 18 (ChangeFileSettings, CmdCtr 1)",
+        "clave_enc": "1309c877509e5a215007ff0ed19ca564",
+        "clave_mac": "4c6626f5e72ea694202139295c7a7fc7",
+        "ti": "9d00c4df",
+        "cmd_ctr": 2,
+        "codigo": 0,
+        "datos_claro": "",
+        "datos_cifrados": "",
+        "mac": "57bff87b1241e93d"
+      },
+      {
+        "fuente": "calculado con tarjeta/ev2.py (no oficial): 20 bytes de datos, CmdCtr 5",
+        "clave_enc": "1309c877509e5a215007ff0ed19ca564",
+        "clave_mac": "4c6626f5e72ea694202139295c7a7fc7",
+        "ti": "9d00c4df",
+        "cmd_ctr": 6,
+        "codigo": 0,
+        "datos_claro": "000102030405060708090a0b0c0d0e0f10111213",
+        "datos_cifrados": "8d3eaf218291d6ed7c15cfa27177d4a97bcb40655d625cd2b2e5cc77e70c2fc2",
+        "mac": "71bea4b7621074f2"
+      },
+      {
+        "fuente": "calculado con tarjeta/ev2.py (no oficial): 72 bytes (leer_area), CmdCtr 0",
+        "clave_enc": "1309c877509e5a215007ff0ed19ca564",
+        "clave_mac": "4c6626f5e72ea694202139295c7a7fc7",
+        "ti": "9d00c4df",
+        "cmd_ctr": 1,
+        "codigo": 0,
+        "datos_claro": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "datos_cifrados": "8c8a6133cdd51d9ac1327d52de44e8a136fcc562e64b911a962c8761f55c66c6e9084b0f450b039debd8cfa2e1be7951f1d5f97f41a70cd6dd0b611dd38ea46422767303bd16debd7efd39dc2629efbd",
+        "mac": "b5cc072c0b972272"
+      }
+    ],
+    "relleno": [
+      {
+        "claro": "",
+        "relleno": "80000000000000000000000000000000"
+      },
+      {
+        "claro": "000102030405060708090a0b0c0d0e",
+        "relleno": "000102030405060708090a0b0c0d0e80"
+      },
+      {
+        "claro": "000102030405060708090a0b0c0d0e0f",
+        "relleno": "000102030405060708090a0b0c0d0e0f80000000000000000000000000000000"
+      },
+      {
+        "claro": "000102030405060708090a0b0c0d0e0f10",
+        "relleno": "000102030405060708090a0b0c0d0e0f10800000000000000000000000000000"
+      }
+    ],
+    "truncado": [
+      {
+        "cmac": "ea5d2e0cbfe24c0bcbcd501d21060ee6",
+        "mac": "5d0ce20bcd1d06e6"
+      },
+      {
+        "cmac": "4c6626f5e72ea694202139295c7a7fc7",
+        "mac": "66f52e9421297ac7"
+      },
+      {
+        "cmac": "000102030405060708090a0b0c0d0e0f",
+        "mac": "01030507090b0d0f"
+      }
+    ]
+  },
+  "escenarios": [
+    {
+      "nombre": "cobro",
+      "descripcion": "Cobro completo: autenticar con K1, leer el área, escribir la ranura libre (B) con reautenticación con K2, WriteData y relectura de verificación, y leer el área otra vez.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "e419072553fde97c93161132b10e58d8",
+        "296b9ecb542fc309af8232688d54d008"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "resultado": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000"
+        },
+        {
+          "op": "escribir_registro",
+          "indice": 1,
+          "datos": "0000035200026b0e85880007000000005cdb64db"
+        },
+        {
+          "op": "leer_area",
+          "resultado": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000035200026b0e85880007000000005cdb64db"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "d276e48b710132ce4abd9f0806c27dca91af"
+        },
+        {
+          "apdu": "90af00002028f123642b287e0464d7ae144a641b8438ec984d36c6563ec85139dc8ca857fb00",
+          "respuesta": "13ef09420b4402d9e4b8d5f1ef43dc7a2395a46426b966f1a8ee23984e7664319100"
+        },
+        {
+          "apdu": "90ad00000f030000004800003eb95c23d0e3040c00",
+          "respuesta": "eb4be5d0e859e86b53ac648e5eb8d61208cbd3bfb3c27a34be1f7272a21c68ddcfb36cdda765c3000ba3db2d89df3d2aa9f8fed51e4b24f36a19bf022f45acdfe97b704b07f10628da597634f90ca19f84eb4d93ea3d6cc79100"
+        },
+        {
+          "apdu": "9071000002020000",
+          "respuesta": "958d76ea689edb45395507b16dfd932f91af"
+        },
+        {
+          "apdu": "90af000020436f4fbdac2113d298011b766d9b9a19c9022c280b6769e84986e8365317c28800",
+          "respuesta": "3bae4c0d10d0af9558656a5a4389d336752e07d6e3fafe8fe16eb0133f2e341d9100"
+        },
+        {
+          "apdu": "908d00002f03340000140000593d37fcd1159c759d728ee9f0fb3428ec6a9a41ab7c647fa68dfa45fe452eb000bf0416a6871e7a00",
+          "respuesta": "d297dac14b5a85149100"
+        },
+        {
+          "apdu": "90ad00000f03340000140000e3e51cdf4a496e5200",
+          "respuesta": "ce3a1a1bbc6aa076bc9e6d82b93e2fd086da083803b1b16be159ff6fd71801a922ac1b3d8522f60a9100"
+        },
+        {
+          "apdu": "90ad00000f03000000480000a56d8cc030fa855f00",
+          "respuesta": "a4c1167f90208989e536f1c0a05c9b7218d1ad023b21c744009078853b60f084705d17f8aedb78ea4d815abfb8318c7e8b808d0ee2483166f7f646670167224708a8a9621eb832c2a6ac658792687a2577dd9942ea3110ae9100"
+        }
+      ]
+    },
+    {
+      "nombre": "bloqueo",
+      "descripcion": "Bloqueo de la tarjeta: autenticar, leer el área, escribir la cabecera con estado bloqueada (reautentica con K2) y volver a leer el área.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "8ea3f57cdcf8d4fff0ad916a761ef9fe",
+        "b6734530011e7cea459f7f01b9925ede"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "resultado": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000"
+        },
+        {
+          "op": "escribir_cabecera",
+          "datos": "54520202000004d20000162e010009c0f3bdafae583f7b04"
+        },
+        {
+          "op": "leer_area",
+          "resultado": "54520202000004d20000162e010009c0f3bdafae583f7b040000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "eea224f3e5eec225c4c36ed189e594e291af"
+        },
+        {
+          "apdu": "90af000020fd5c8179a5d282a6a3e10f68065fbfbe38f17a193f2e1f4bbbf3c1d320b3866f00",
+          "respuesta": "af8ce8cfa96c9d9fbe8a7708a51ccce9bcd36909f1f76946d703864416548f329100"
+        },
+        {
+          "apdu": "90ad00000f03000000480000713af6b7dbef1c1a00",
+          "respuesta": "376af26f3c244c4d2248c72767c105741d27bf779502559167fd1449565a2ea5317e524a7f1f57cd429c7139a965157f4825b3281b0297f1df4f765641e6814cf04df3607f838de5949bd90c410386d9a12954859b53a5c19100"
+        },
+        {
+          "apdu": "9071000002020000",
+          "respuesta": "091b178752e7c34fab6ec25d5535f01691af"
+        },
+        {
+          "apdu": "90af000020e0b18383467abbc4a47acb4c73e8bcde6b9ca09fd68fa2cda6b9d150b394a7ba00",
+          "respuesta": "e77858e1c500d034a93909923a44b129f1876259c7a1e0712477e112adb1a4889100"
+        },
+        {
+          "apdu": "908d00002f0300000018000032a38f2e652ef5e8290067f3b47408d701af7f6f2ef1a1ac3ff0d975d2e05f3811ef838b216d6c5d00",
+          "respuesta": "acea5955e412d2929100"
+        },
+        {
+          "apdu": "90ad00000f03000000480000d0b108fb211c5ea300",
+          "respuesta": "a2127a0daf37df06970f93ffe94a2b7f6fc27dc8baacb5bda758a70afe109d4516bafd29bd0f3e2148bf812c0ddebd3b81f2e76179978f715d7ea9e7c01f42a3c7ac615c0ab558df3b9fb86872ba13479331a0b6d7391b2b9100"
+        }
+      ]
+    },
+    {
+      "nombre": "clave_equivocada",
+      "descripcion": "El lector usa una K1 que no es la de la tarjeta: la tarjeta responde 91 AE a la segunda parte de AuthenticateEV2First.",
+      "uid": "04b3e121ca2a81",
+      "k1": "1b8c30d1c3c9191644247f210c2cff86",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "1c84cfe3c8360eccc98ccef46b52e621"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar",
+          "error": "AUTENTICACION_RECHAZADA"
+        },
+        {
+          "op": "leer_area",
+          "error": "SIN_SESION"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "242aad5c4096c9858e3234dca134f01291af"
+        },
+        {
+          "apdu": "90af000020a54a8d945edd253cf7dc5039c384f180fc65856449d6291a1f7528742458fb5000",
+          "respuesta": "91ae"
+        }
+      ]
+    },
+    {
+      "nombre": "clave_escritura_equivocada",
+      "descripcion": "K1 buena pero K2 errónea: la reautenticación de escribir_registro es rechazada (el Python la envuelve en un ErrorTarjeta genérico, el tipo queda en __cause__).",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "3e995c88b419290c9d7c416c8ff6da9c",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "e665bea09415572c3f6588d2c1cba592",
+        "4e83c499fda880b51fecd836b5d9ab15"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "escribir_registro",
+          "indice": 1,
+          "datos": "0000035200026b0e85880007000000005cdb64db",
+          "error": "AUTENTICACION_RECHAZADA"
+        },
+        {
+          "op": "leer_area",
+          "error": "SIN_SESION"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "4aecc3be76c8799e7eacc85ab39ee53b91af"
+        },
+        {
+          "apdu": "90af000020bffacd6b7f9cf2752e8df865e2776458e1c67d90b5db99794cce9adb5d56d61500",
+          "respuesta": "24ef06c4ade2253963bf3aa8c8d8c364a615eee355ec8b971862b311e3730c4f9100"
+        },
+        {
+          "apdu": "9071000002020000",
+          "respuesta": "842b244e81144ebb89dc8144bdbf452891af"
+        },
+        {
+          "apdu": "90af00002036ac843433a5655fa40b0a1a7f130907c9966984068b0f5bcc292ca886ed695200",
+          "respuesta": "91ae"
+        }
+      ]
+    },
+    {
+      "nombre": "mac_respuesta_alterada",
+      "descripcion": "Un bit del MAC de la respuesta de ReadData (leer_area) está cambiado.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "36f9aeb8fc54002aebf6899ffa089470"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "error": "INTEGRIDAD"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "9c5aa0d4588902c58e51d618befa063191af"
+        },
+        {
+          "apdu": "90af0000207e0411fac7c122dd592154461e76045dca7b17dc986ed2bdb90bd25dcd9fb0b400",
+          "respuesta": "3fd0873ad8aadcbac6eab25ca3e8f2cc1537c5987d188736a07437ab4f30ff9e9100"
+        },
+        {
+          "apdu": "90ad00000f0300000048000002022f92708e90ab00",
+          "respuesta": "bd8a53ec344f4a2fbad5c95142c52e73f7cf99c023482ec0bb7a3986b99bdcd293ff71b209d9e57d44ae6d767b8184a29c4a6ea28a82006325f2d07cecb9b60ac759483b31d899691598eb6fe336fb2d13e1639890c4cb019100"
+        }
+      ]
+    },
+    {
+      "nombre": "datos_cifrados_alterados",
+      "descripcion": "Un bit del criptograma de la respuesta de ReadData está cambiado: el MAC (que cubre el criptograma) falla antes de descifrar.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "1f516d5ea6c8b190de139b21d67c2f3e"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "error": "INTEGRIDAD"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "07a99f27f33850dd21abe4e6f7c3f0ed91af"
+        },
+        {
+          "apdu": "90af000020764b6436862aff18fa235c4c70b55a5093a38c2e959b6c59a7eca2b165d6164800",
+          "respuesta": "ae47732465da4de44e9d2e8e94e02fa945671ddcaf60ab2faab3bd9766bd0a109100"
+        },
+        {
+          "apdu": "90ad00000f0300000048000005b55a6081fb1fcc00",
+          "respuesta": "463aa2168e739b0704bda5d4c9143c0ae16c54cc0b386785e09790da274658eb73e7a400cefdd5124d8fcc505075fb5a7c11f5e567824d9e6f654c903f1fd6262f5f6b29161451b918b950acee05ebf632651500283ec0d59100"
+        }
+      ]
+    },
+    {
+      "nombre": "relleno_invalido",
+      "descripcion": "Un bit del último bloque cifrado de ReadData cambiado y el MAC recalculado con las claves de sesión: el MAC pasa y falla el relleno al descifrar.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "586eb81b85197e27ba4f792007a5ebc4"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "error": "INTEGRIDAD"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "9c510cd01591c3a7ce9727bb3d4cf24e91af"
+        },
+        {
+          "apdu": "90af000020601b8bf559e908b0fdb6a9feb3e776d0e990c9b96828e54e0d05580c74428de700",
+          "respuesta": "88b976071f5e83a30d5bfc5e0a68262d6d6e347140f7cbda899248c104fb66719100"
+        },
+        {
+          "apdu": "90ad00000f0300000048000066a66a20e8eb7b4300",
+          "respuesta": "70862ed84103578ac485976b2ae7ed78bdbf6dd95497634eadc61b375efe0d690e29f38f96f4132e6d5cf92e791d8fa3396fe61af70c2d7ce04aa943328c737804368499394a5c9e523f0fd2a07e87b75cf291a3adb6e6ad9100"
+        }
+      ]
+    },
+    {
+      "nombre": "respuesta_sin_mac",
+      "descripcion": "ReadData responde 3 bytes + 91 00: menos que un MAC de 8 bytes.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "6e1dffa62ccce881c027209799b80458"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "error": "INTEGRIDAD"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "cd4ca3ba44cd789cf84f1b607955ab6791af"
+        },
+        {
+          "apdu": "90af00002089fefd1c0e690859f59799354c58a94471a43e0f498e5ebfbafb42b95383352e00",
+          "respuesta": "6f677da9b7f6088723e9372e8ad7256b06beeec055c083bca631c8264deb00b19100"
+        },
+        {
+          "apdu": "90ad00000f030000004800009669d3dd3d35c1b300",
+          "respuesta": "0102039100"
+        }
+      ]
+    },
+    {
+      "nombre": "lectura_longitud_distinta",
+      "descripcion": "ReadData responde, con cifrado y MAC válidos, 71 bytes en lugar de 72.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "de331f70ac072b5ad820d1d15b2267b7"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "error": "RESPUESTA_INVALIDA"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "a942e7ad2605ddd2cd1841def32c2b9c91af"
+        },
+        {
+          "apdu": "90af000020fe807f2f804560759e67c7918f7eb515b344247e3131bba5e17718c297cc76e700",
+          "respuesta": "2980f1e2888465da0743ecf35bba7606e496bb90f770c38fdb67134d448978c19100"
+        },
+        {
+          "apdu": "90ad00000f030000004800005b2228212835fd6a00",
+          "respuesta": "074901c009f3e941ed1ee9eeb8f3ac1270cea5ed0c05bfdb00d506be62893e829e78f2bd31d88e7c3e552da8111e4d63028fec1a73d18c52ec6d59dbd98f16a614903c1a86e6250f9f546bc0bd0463c5aed0e97508f1d87c9100"
+        }
+      ]
+    },
+    {
+      "nombre": "respuesta_de_un_byte",
+      "descripcion": "ReadData responde un solo byte (91): ni siquiera cabe el SW.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "ebddfdcdf345844826987c85eb773d1c"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "error": "RESPUESTA_INVALIDA"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "f12135dd76e672f02e4b4367a53f495d91af"
+        },
+        {
+          "apdu": "90af000020273b0e5766572850cd74a90158042a79e500581807526077ba8474a5b80d655000",
+          "respuesta": "7f665a92ed52fa667dbdfc311e40f2c28a8331d8bcd04f10fff3d9caf9b5e1e29100"
+        },
+        {
+          "apdu": "90ad00000f030000004800005bf55e8af53f2c6a00",
+          "respuesta": "91"
+        }
+      ]
+    },
+    {
+      "nombre": "retirada_al_escribir",
+      "descripcion": "La tarjeta se retira al recibir la WriteData: el canal no responde (respuesta null) y la sesión se pierde, así que leer_area ya no tiene sesión.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "651538735e3ff09ff56bb653db427640",
+        "c75ae4315f25bea71202d6f9a21547a0"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "escribir_registro",
+          "indice": 1,
+          "datos": "0000035200026b0e85880007000000005cdb64db",
+          "error": "SIN_RESPUESTA"
+        },
+        {
+          "op": "leer_area",
+          "error": "SIN_SESION"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "2085286001f7cb0f024387fe7e30441d91af"
+        },
+        {
+          "apdu": "90af0000200b10770a9ff64374f2c8746d4f8e51afa5eb031aa4017fbbd8feb951eb463aa800",
+          "respuesta": "d8ad6aaece18f96da5142a5203d187fee6f392042c6861ca804bf1f48a0b98e69100"
+        },
+        {
+          "apdu": "9071000002020000",
+          "respuesta": "b3c70ecd89064b5d8425ce0a11aa0d1691af"
+        },
+        {
+          "apdu": "90af0000203a2cc0686110beaef6130e2da22132c37e4e3daaa7936c64b6e1e08e232059b200",
+          "respuesta": "13d76a18cecaedce8aeb3f81ca84927330758eb4abb2dabecb37aca075c474bd9100"
+        },
+        {
+          "apdu": "908d00002f033400001400004881f02db5847f9dcc6ae9f4d5c1ff7fb7fd575bc1e28a6b4d20a167faa85bcc11c2c23c6984b25500",
+          "respuesta": null
+        }
+      ]
+    },
+    {
+      "nombre": "retirada_al_autenticar",
+      "descripcion": "La tarjeta se retira al recibir AuthenticateEV2First.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar",
+          "error": "SIN_RESPUESTA"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": null
+        }
+      ]
+    },
+    {
+      "nombre": "escribir_sin_autenticar",
+      "descripcion": "escribir_registro sin autenticar: error sin tráfico.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "escribir_registro",
+          "indice": 1,
+          "datos": "0000035200026b0e85880007000000005cdb64db",
+          "error": "SIN_SESION"
+        }
+      ],
+      "traza": []
+    },
+    {
+      "nombre": "reiniciar_y_escribir",
+      "descripcion": "Tras reiniciar_sesion (ISOSelect) la sesión se pierde: escribir_registro falla sin más tráfico.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "7de49f4485b90221bca3bd8470612158"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "reiniciar_sesion"
+        },
+        {
+          "op": "escribir_registro",
+          "indice": 1,
+          "datos": "0000035200026b0e85880007000000005cdb64db",
+          "error": "SIN_SESION"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "537986d01fa262d0d24cbfa19cfd265891af"
+        },
+        {
+          "apdu": "90af000020013eb2cccdef4b6f09b59108d6d0c0beca418a0d78a4cbaa18c9316b41f602a900",
+          "respuesta": "aeef4c10c6a9b0dd8705562e02f452c06c05d195b26d1f0a572676fc2c4791809100"
+        },
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        }
+      ]
+    },
+    {
+      "nombre": "parametros_invalidos",
+      "descripcion": "Índice de registro 2, registro de 19 bytes y cabecera de 23 bytes: PARAMETRO sin tráfico.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "escribir_registro",
+          "indice": 2,
+          "datos": "0000035200026b0e85880007000000005cdb64db",
+          "error": "PARAMETRO"
+        },
+        {
+          "op": "escribir_registro",
+          "indice": 0,
+          "datos": "0000035200026b0e85880007000000005cdb64",
+          "error": "PARAMETRO"
+        },
+        {
+          "op": "escribir_cabecera",
+          "datos": "54520202000004d20000162e010009c0f3bdafae583f7b",
+          "error": "PARAMETRO"
+        }
+      ],
+      "traza": []
+    },
+    {
+      "nombre": "sw_error_lectura",
+      "descripcion": "La tarjeta responde 91 9D (permiso denegado) a ReadData.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "f1a1a37880e477ddc7a99bb49192c8fa"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "leer_area",
+          "error": "COMANDO_RECHAZADO",
+          "sw": "919d"
+        },
+        {
+          "op": "leer_area",
+          "error": "SIN_SESION"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "772cec5b26647f39e732527118cdd01491af"
+        },
+        {
+          "apdu": "90af0000208c40895f5021138f565b7a71a67e2feb3e4f8b593ec3cc903b5559c105e3493700",
+          "respuesta": "7235f95e59bc37b3621fc53171d6dbd178d5b24a24690604ffa08ae4c16ed32f9100"
+        },
+        {
+          "apdu": "90ad00000f030000004800007b377554d982301700",
+          "respuesta": "919d"
+        }
+      ]
+    },
+    {
+      "nombre": "sw_error_escritura",
+      "descripcion": "La tarjeta responde 91 9D (permiso denegado) a WriteData.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "b4cfd82047a27ca1893667668ccab95c",
+        "0a8d1586f33f9fef5496ad7509207668"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "escribir_registro",
+          "indice": 1,
+          "datos": "0000035200026b0e85880007000000005cdb64db",
+          "error": "COMANDO_RECHAZADO",
+          "sw": "919d"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "e61f2ffc5fb2fda84cd5206dbd35280e91af"
+        },
+        {
+          "apdu": "90af000020e6adba8d446698d3f25cbcc133ecae214bbc39ec0bd31b55fb46ff286a54580200",
+          "respuesta": "0051bd7ec75c18b7597ed0b9c7ddcec60aec7083872adfbf87e73d34717d733e9100"
+        },
+        {
+          "apdu": "9071000002020000",
+          "respuesta": "b462858f5a9343d9eabef6e78e86d2fb91af"
+        },
+        {
+          "apdu": "90af0000209a24dde427d01094157bc63dccfa00828849a2493dc1444314dd46a881de398100",
+          "respuesta": "3c033e57acf72d53481b7ed0eeb10921fd396970a5766b7d3f30818b01b88d7b9100"
+        },
+        {
+          "apdu": "908d00002f033400001400003c81edefe497256f0164651c732dfba7d767c6bcc92e5869157ab0ec0b274a0ec452f9ebaf19299300",
+          "respuesta": "919d"
+        }
+      ]
+    },
+    {
+      "nombre": "seleccion_rechazada",
+      "descripcion": "ISOSelectFile del DF responde 6A 82 (no encontrado).",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar",
+          "error": "COMANDO_RECHAZADO",
+          "sw": "6a82"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "6a82"
+        }
+      ]
+    },
+    {
+      "nombre": "auth_respuesta_incompleta",
+      "descripcion": "La primera parte de AuthenticateEV2First trae 8 bytes en lugar de 16 (con 91 AF).",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar",
+          "error": "AUTENTICACION_RECHAZADA"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "70773b3ed57a537291af"
+        }
+      ]
+    },
+    {
+      "nombre": "tarjeta_ajena",
+      "descripcion": "La tarjeta acepta la clave pero su respuesta final no contiene RndA rotado (cifrada con K1 con otros datos).",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "1063678ae104b572163f13c678556dd2"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar",
+          "error": "TARJETA_AJENA"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "0780c82178552b28c1dc85f667f435f591af"
+        },
+        {
+          "apdu": "90af000020720ffaf33106deda5078b5746d5764bc5ad9109d162f82e45d9bfcec3bc5f40300",
+          "respuesta": "bc7b1facf9eb9ace2d18cb2886d836580c4260051b3a721beb5a294a9d61e7d59100"
+        }
+      ]
+    },
+    {
+      "nombre": "verificacion_fallida",
+      "descripcion": "La relectura tras escribir_registro devuelve, con MAC y cifrado válidos, un registro distinto del escrito.",
+      "uid": "04b3e121ca2a81",
+      "k1": "e771c37f331393a1017eb46917603f09",
+      "k2": "d00900b32b06db81de53a6bb0a532ecf",
+      "k1_tarjeta": "e771c37f331393a1017eb46917603f09",
+      "k2_tarjeta": "d00900b32b06db81de53a6bb0a532ecf",
+      "rnd_a": [
+        "b9412ec323eb9381c6cf01693e7254e7",
+        "bc9162447f18a252ebe21e4b1d007e30"
+      ],
+      "area_inicial": "54520201000004d20000162e010009c0f2649c5540d1ac970000000000000000000003e800016b0e7e8000070000000003b3f4ec0000000000000000000000000000000000000000",
+      "pasos": [
+        {
+          "op": "autenticar"
+        },
+        {
+          "op": "escribir_registro",
+          "indice": 1,
+          "datos": "0000035200026b0e85880007000000005cdb64db",
+          "error": "VERIFICACION"
+        }
+      ],
+      "traza": [
+        {
+          "apdu": "00a4040007d276000085010100",
+          "respuesta": "9000"
+        },
+        {
+          "apdu": "9071000002010000",
+          "respuesta": "290627ae63f70c8599557ed969d4fb8291af"
+        },
+        {
+          "apdu": "90af00002012fdde1aaed8e42f2903c431a70a5457035c91bf5a71de10f74a208037e44e8f00",
+          "respuesta": "a3bd4a721377bcd3834a1cac7f5d6fcf4369bca04eb4d69a54af2770c6a9a2019100"
+        },
+        {
+          "apdu": "9071000002020000",
+          "respuesta": "3fda96d7ab3a0c952ec01b19c341af1191af"
+        },
+        {
+          "apdu": "90af000020116e2a3ca9c979979f6cc239f942dabc62c034b55be7202fe6ecb29708509df800",
+          "respuesta": "17152f7708f28025278aa31c9cff9f8bec7440a8f5df7f9f833a22bb541814099100"
+        },
+        {
+          "apdu": "908d00002f03340000140000c464b4e8dc4e846e8c8bb973a7874d8e2be6fe36e4e226cd4c285398366ca2324a72852e92f8fe5d00",
+          "respuesta": "f777d67dbc78ff9c9100"
+        },
+        {
+          "apdu": "90ad00000f033400001400009ca5d2a2844647e900",
+          "respuesta": "686a1da08b46fd692d5862c9056f9de77ce3a0722dd61aa94f06aa38ee98f7646e82a0ea617dccf19100"
+        }
+      ]
+    }
+  ]
+}

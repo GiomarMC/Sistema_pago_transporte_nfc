@@ -40,16 +40,36 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 
+# Páginas y API del portal también bajo /mi/ del dominio principal: solo para desarrollo. En
+# producción el portal vive únicamente en mi.<dominio>, para que su sesión no comparta host
+# con el panel (decisión D7).
+PORTAL_EN_RUTA_MI = os.environ.get("PORTAL_EN_RUTA_MI", "1" if DEBUG else "0") == "1"
+
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")]
+# Portal de clientes (mi.subepe.app; en local, mi.localhost). Sus rutas son portal.urls.
+# SESSION_COOKIE_DOMAIN queda sin definir a propósito: cada cookie de sesión vale solo
+# para su host, así que entrar en el panel no da acceso al portal ni al revés.
+DOMINIO_CLIENTE = os.environ.get("DOMINIO_CLIENTE", "mi.localhost").strip().lower()
+DOMINIOS_PRINCIPALES = {h.strip().lower() for h in os.environ.get("DOMINIO", "").split(",") if h.strip()}
+if DOMINIO_CLIENTE and DOMINIO_CLIENTE not in ALLOWED_HOSTS and "*" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(DOMINIO_CLIENTE)
+URLCONF_PORTAL = "portal.urls"
+URLCONF_PRINCIPAL = "config.urls_main"
 
 # Despliegue con HTTPS detrás de Caddy (docker-compose.prod.yml): Caddy recibe
-# HTTPS y le pasa la petición a Django por HTTP indicando el protocolo original.
+# HTTPS y le pasa la petición a Django por HTTP indicando el protocolo original
+# y la IP del cliente (X-Forwarded-For). Sin Caddy delante, esa cabecera la
+# podría inventar el cliente, así que solo se usa con DJANGO_HTTPS=1.
+IP_DESDE_PROXY = False
 if os.environ.get("DJANGO_HTTPS", "0") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    IP_DESDE_PROXY = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    # Formularios del panel (inicio de sesión...) enviados desde el dominio
+    # Formularios del panel y del portal enviados desde sus dominios
     CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS if h and h != "*"]
+    if DOMINIO_CLIENTE and f"https://{DOMINIO_CLIENTE}" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{DOMINIO_CLIENTE}")
 
 
 # Application definition
@@ -64,14 +84,19 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework.authtoken',
     'transporte',
+    'portal',
     'panel',
     'pagos',
+    'libro',
+    'clientes',
+    'notificaciones',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'config.middleware.RuteoPorHost',  # antes de CommonMiddleware (APPEND_SLASH usa el urlconf)
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -131,6 +156,7 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
+PASSWORD_RESET_TIMEOUT = 1800
 
 
 # Internationalization
@@ -157,12 +183,36 @@ LOGIN_REDIRECT_URL = '/panel/'
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+#
+# Con credenciales de Gmail (CORREO_USUARIO y CORREO_CLAVE_APP en .env) se envía por
+# smtp.gmail.com con STARTTLS. Sin ellas, los correos se muestran en la consola (desarrollo).
+# Ver "Correo electrónico (Gmail)" en README.md.
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+CORREO_USUARIO = os.environ.get("CORREO_USUARIO", "").strip()
+CORREO_CLAVE_APP = os.environ.get("CORREO_CLAVE_APP", "").strip()
+
+if CORREO_USUARIO and CORREO_CLAVE_APP:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': 'smtp.gmail.com',
+                'port': 587,
+                'use_tls': True,  # STARTTLS
+                'username': CORREO_USUARIO,
+                'password': CORREO_CLAVE_APP,
+                'timeout': 20,
+            },
+        },
+    }
+    DEFAULT_FROM_EMAIL = f"SubePe <{CORREO_USUARIO}>"
+else:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        },
+    }
+    DEFAULT_FROM_EMAIL = f"SubePe <{CORREO_USUARIO or 'no-responder@localhost'}>"
 
 
 # API
@@ -195,6 +245,11 @@ PAGOS_SECRETO_WEBHOOK = os.environ.get("PAGOS_SECRETO_WEBHOOK", "")
 # "manage.py generar_clave_listas". Nunca se sube al repositorio.
 LISTAS_CLAVE_PRIVADA = os.environ.get("LISTAS_CLAVE_PRIVADA", "")
 
+# Verificación SUN de la NTAG 424 DNA (página /t, transporte/sun.py). Vacías = no
+# disponible. SUN_K4_MAESTRAS: "versión:maestra,..." en hexadecimal.
+SUN_K3 = os.environ.get("SUN_K3", "")
+SUN_K4_MAESTRAS = os.environ.get("SUN_K4_MAESTRAS", "")
+
 # Contraseña del usuario "puente" de Mosquitto (sincronización v2 por MQTT)
 MQTT_PUENTE_CLAVE = os.environ.get("MQTT_PUENTE_CLAVE", "")
 # Broker al que se conecta el puente (dentro de Docker, el servicio "mosquitto")
@@ -203,3 +258,6 @@ MQTT_PUERTO = int(os.environ.get("MQTT_PUERTO", "1883"))
 
 # Que las páginas e informes de error oculten también los ajustes con CLAVE o SECRETO
 DEFAULT_EXCEPTION_REPORTER_FILTER = "config.errores.FiltroErrores"
+
+# Dirección pública del simulador de pagos (pasarela simulada, M11)
+PAGOS_SIMULADOR_BASE_URL = os.environ.get("PAGOS_SIMULADOR_BASE_URL", "http://localhost:8000")

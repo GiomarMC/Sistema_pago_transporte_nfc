@@ -1,13 +1,13 @@
 """
 Procesamiento de los paquetes C1 que suben los validadores (M9-03).
 
-procesar() es la única entrada: la usan el endpoint HTTP (M9-04), el puente MQTT
-(M9-06) y el relé del conductor (M16). Recibe los bytes de un paquete, sin importar
+procesar() es la única entrada: la usan el endpoint HTTP (M9-04) y el puente MQTT
+(M9-06). Recibe los bytes de un paquete, sin importar
 quién lo trajo, y devuelve los paquetes de respuesta ya firmados por el servidor.
 
 - La firma se verifica con la clave del validador de ORIGEN, no con la del
-  portador: un bus vecino (ESP-NOW) o el celular del conductor (BLE) solo
-  transportan bytes y no pueden alterarlos sin que la firma falle.
+  portador: un bus vecino (ESP-NOW) solo transporta bytes y no puede
+  alterarlos sin que la firma falle.
 - EVENTOS → cada evento nuevo pasa por servicios.procesar_evento() (la misma
   lógica de cobro, fraude y recargas que la v1) → ACUSE.
 - HOLA → ACUSE + LISTAS pendientes (o foto completa) + TARIFAS si cambiaron.
@@ -217,7 +217,7 @@ def _foto_completa(actual: int) -> list[Listas]:
         estado__in=[Tarjeta.Estado.BLOQUEADA, Tarjeta.Estado.ANULADA])
         .order_by("id").values_list("id", flat=True)]
     entradas += [EntradaLista(RECARGA, PENDIENTE, c, s, m) for c, s, m in Recarga.objects.filter(
-        aplicada_en__isnull=True).order_by("cuenta_id", "seq")
+        aplicada_en__isnull=True, reembolsada_en__isnull=True).order_by("cuenta_id", "seq")
         .values_list("cuenta_id", "seq", "monto")]
     trozos = [entradas[i:i + MAX_ENTRADAS] for i in range(0, len(entradas), MAX_ENTRADAS)] or [[]]
     base = _FOTO_INTERMEDIA | ((actual & 0xFFFF) << 15)   # hasta 32767 paquetes

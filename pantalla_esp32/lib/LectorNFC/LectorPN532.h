@@ -25,6 +25,19 @@ class LectorPN532 : public LectorNFC {
   bool escribir(uint8_t pagina, const uint8_t *datos, size_t paginas) override;
   void terminar() override;
   bool retirada(uint32_t ms) override;
+  // InDataExchange con una tarjeta ISO 14443-4. No soporta respuestas encadenadas (bit MI del
+  // PN532): se tratan como error. Acepta APDU de hasta MAX_APDU bytes y respuestas de hasta 95.
+  bool transmitir(const uint8_t *apdu, size_t lenApdu, uint8_t *resp, size_t &lenResp) override;
+  uint8_t sak() const override { return sak_; }
+  // ATS de la última tarjeta ISO 14443-4 activada (empieza por TL, el byte de longitud);
+  // 0 si no tiene. Se trunca a MAX_ATS bytes.
+  const uint8_t *ats(size_t &len) const {
+    len = lenAts_;
+    return ats_;
+  }
+
+  static constexpr size_t MAX_APDU = 80;
+  static constexpr size_t MAX_ATS = 20;
 
  private:
   // Envía un comando al PN532 y devuelve en `resp` los datos de su respuesta
@@ -44,5 +57,11 @@ class LectorPN532 : public LectorNFC {
   int8_t sda_, scl_;
   uint8_t irq_;
   bool conectado_ = false;
+  // Sondeos seguidos sin tarjeta desde el último cobro: retirada() pide FALTAS_RETIRADA (#246)
+  uint8_t faltas_ = 0;
   String version_;
+  // Datos de la última activación (InListPassiveTarget)
+  uint8_t tg_ = 1, sak_ = 0;
+  uint8_t ats_[MAX_ATS] = {0};
+  size_t lenAts_ = 0;
 };

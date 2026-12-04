@@ -1,0 +1,3 @@
+{% if entregada %}Tu tarjeta de reemplazo fue entregada{% else %}Tu tarjeta de reemplazo está lista{% endif %}
+Hola {{ nombre }}, {% if entregada %}tu tarjeta de reemplazo N.º {{ tarjeta_nueva }} fue emitida y entregada.{% else %}tu reposición de la tarjeta N.º {{ tarjeta }} está lista para recoger.{% endif %}
+Tu saldo permanece en tu cuenta.

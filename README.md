@@ -224,6 +224,7 @@ n.º de cuenta. El resto está en el servidor.
 |   |-- .env.example               Plantilla de configuración
 |   |-- requirements.txt
 |   |-- config/                    Configuración de Django
+|   |-- libro/                     Libro mayor de doble partida: asientos y partidas inmutables
 |   `-- transporte/                Aplicación
 |       |-- models.py              Cuentas, tarjetas, recargas, movimientos, alertas, validadores
 |       |-- servicios.py           Lógica de negocio (sincronización, fraude, recargas, emisión)
@@ -328,6 +329,11 @@ cd transporte-nfc
    (junto a `api.json.example`). Si los programas del lector van a correr en otro
    equipo, usa en `--url` la IP del servidor en la red local (ver 7.6). El
    comando se puede repetir: no crea duplicados y muestra los mismos tokens.
+
+El panel de operadores queda en http://localhost:8000/panel/ y el portal de
+clientes en http://mi.localhost:8000/ (`DOMINIO_CLIENTE=mi.localhost` en `.env`).
+Django elige las rutas según el host: en `mi.` solo existe el portal
+(`portal/urls.py`), sin panel, admin ni API de operadores.
 
 Comandos útiles:
 
@@ -511,8 +517,16 @@ a la VM sin acceso a ella: basta con juntarlos en `main`.
 superusuario aprueba la cuenta en la sección Usuarios del panel.
 
 **Configuración de la VM** (`servidor_api/.env`, no está en git): como
-`.env.example`, más `DOMINIO=subepe.app`, `DJANGO_ALLOWED_HOSTS=subepe.app`
-y `DJANGO_HTTPS=1`.
+`.env.example`, más `DOMINIO=subepe.app`, `DOMINIO_CLIENTE=mi.subepe.app`,
+`DJANGO_ALLOWED_HOSTS=subepe.app` y `DJANGO_HTTPS=1`. Django añade solo
+`DOMINIO_CLIENTE` a los hosts permitidos y a los orígenes de confianza de CSRF.
+
+**Portal de clientes.** https://mi.subepe.app la sirve el mismo servidor: Caddy
+saca el certificado de ambos dominios y Django responde con las rutas del portal
+cuando el host empieza con `mi.`. Requiere un registro DNS tipo **A** llamado
+`mi` en Name.com, apuntando a la IP de la VM (lo crea el propietario del
+dominio). Las sesiones no se comparten: la cookie de cada sitio vale solo para su
+host, así que entrar en el panel no inicia sesión en el portal ni al revés.
 
 **Puertos abiertos.** La VM recibe conexiones en el **22** (SSH), el **80** y el
 **443** (Caddy: web, panel y API) y el **8883** (Mosquitto: MQTT con TLS para la
@@ -564,6 +578,27 @@ scp respaldo.dump ubuntu@<IP de la VM>:
 ssh ubuntu@<IP de la VM> 'cd Sistema_pago_transporte_nfc/servidor_api && bash restaurar.sh ~/respaldo.dump'
 ```
 
+**Verificación del libro mayor.** Cada día a las 03:30 de Perú, media hora
+después del respaldo, el cron de la VM ejecuta `servidor_api/verificar_libro.sh`,
+que corre `manage.py verificar_libro` en el contenedor `web`. Comprueba que las
+partidas del libro suman cero y que `Cuenta.saldo` coincide con el libro en
+cada cliente. Cada diferencia queda como alerta **«descuadre contable»** en el
+panel, y el comando sale con código 1. La salida se acumula en
+`~/verificar_libro.log`.
+
+```bash
+# En la VM: ver el resultado de las últimas noches, o verificar ahora
+tail -n 20 ~/verificar_libro.log
+bash ~/Sistema_pago_transporte_nfc/servidor_api/verificar_libro.sh
+```
+
+La línea del crontab la instala `desplegar.sh` en cada despliegue
+(`instalar_cron.sh`; solo toca su propia línea, marcada `# subepe:
+verificar_libro`). La VM está en UTC y Perú es UTC−5 sin horario de verano, así
+que figura como `30 8 * * *`. El primer despliegue que trae este script todavía
+corre el `desplegar.sh` anterior; para no esperar al siguiente, se puede lanzar
+una vez a mano: `bash ~/Sistema_pago_transporte_nfc/servidor_api/instalar_cron.sh`.
+
 Secretos del repositorio (Settings → Secrets and variables → Actions):
 `VM_HOST`, `VM_SSH_KEY`, `VM_KNOWN_HOSTS` (despliegue y copias) y
 `RESPALDO_CLAVE` (cifrado de las copias; sin ella no se pueden recuperar, así
@@ -578,6 +613,74 @@ que también hay que guardarla fuera de GitHub).
    los dominios a la IP nueva.
 4. Desplegar (Actions → Servidor → *Run workflow*, o un push a `main`) y
    comprobar la web por HTTPS y el 8883 con `openssl s_client`.
+
+### 7.9 Correo electrónico (Gmail)
+
+El servidor envía correos (códigos OTP, avisos de recarga, bloqueo, etc.) por
+**Gmail SMTP** (`smtp.gmail.com`, puerto 587, cifrado **STARTTLS**). La
+configuración está en `servidor_api/config/settings.py` y se activa solo si
+`servidor_api/.env` define las dos variables:
+
+```ini
+CORREO_USUARIO=cuenta@gmail.com
+CORREO_CLAVE_APP=abcdefghijklmnop   # contraseña de aplicación de 16 caracteres
+```
+
+Con ambas, el remitente es `SubePe <cuenta@gmail.com>`. Si faltan (o están
+vacías), los correos **no se envían**: se imprimen en la consola del servidor
+(`docker compose logs web`). Así se puede desarrollar sin cuenta de correo.
+
+**Requisitos de Google**
+
+- La cuenta debe tener la **verificación en dos pasos** activada. Sin ella,
+  Google no ofrece contraseñas de aplicación.
+- Una cuenta Gmail gratuita envía unos **500 correos al día**. Por encima de
+  ese límite, Google rechaza los envíos y el servidor los deja como pendientes.
+
+**Obtener la contraseña de aplicación**
+
+1. Entrar en la cuenta de Google → *Seguridad* → activar la *Verificación en dos pasos*.
+2. En *Seguridad* → *Contraseñas de aplicaciones* (o en myaccount.google.com/apppasswords).
+3. Escribir un nombre (p. ej. «SubePe») → *Crear*. Google muestra 16 caracteres.
+4. Copiarlos en `CORREO_CLAVE_APP`, sin espacios. **No** es la contraseña normal de la cuenta.
+
+Después de cambiar `.env`, reiniciar el servidor: `docker compose up -d`.
+
+**Verificar el envío desde la VM**
+
+```bash
+# Envía un correo de prueba a la dirección indicada (sustituir el destino)
+docker compose exec web python manage.py sendtestemail destino@ejemplo.com
+```
+
+El comando responde sin error y el mensaje «If you're reading this, it was
+successful.» debe llegar a la bandeja (revisar también spam). Si falla con
+`SMTPAuthenticationError`, la contraseña de aplicación o la cuenta están mal.
+
+**Reintentos de envío.** Si Gmail rechaza o no responde, el correo queda
+*pendiente* y no afecta a la operación que lo originó (una recarga, un bloqueo…).
+El comando `enviar_notificaciones` lo reintenta por cron cada 5 minutos, con
+espera creciente entre intentos: 5, 15, 60 y después 240 minutos. Son 5 intentos
+en total; al quinto fallido la notificación pasa a *fallida* y se crea una
+**alerta** «notificación fallida» en el panel. Cada ejecución procesa como máximo
+50 notificaciones. Los OTP se intentan al momento y también siguen este calendario.
+
+Programación en la VM (una sola vez, desde `servidor_api/`):
+
+```bash
+bash programar_notificaciones.sh     # añade la línea de cron (idempotente)
+crontab -l | grep subepe             # comprobar
+tail ~/enviar_notificaciones.log     # ver la salida de cada ejecución
+```
+
+**Plantillas.** Los textos viven en `servidor_api/notificaciones/templates/notificaciones/`,
+en dos versiones (`.txt` y `.html`). Para generar los correos de ejemplo y
+copiarlos al equipo (sin enviar nada):
+
+```bash
+docker compose exec web python manage.py previsualizar_notificaciones /tmp/correos
+docker compose cp web:/tmp/correos ./correos
+```
 
 ## 8. Uso
 
@@ -662,7 +765,7 @@ Todas las rutas empiezan por `/api/` y requieren la cabecera
 | `GET /api/cuentas/?documento=...` | Operador | Busca una cuenta por DNI |
 | `GET /api/cuentas/{id}/` | Operador | Cuenta, tarjetas y últimos movimientos |
 | `POST /api/cuentas/{id}/bloquear/` | Operador | Bloquea todas las tarjetas activas de la cuenta |
-| `POST /api/recargas/` | Operador | Recarga remota (`documento`) o en punto (`tarjeta`, `uid`, `recarga_en_tarjeta`) |
+| `POST /api/recargas/` | Operador | Recarga remota (`documento`) o en punto (`tarjeta`, `uid`, `recarga_en_tarjeta` y `clave` opcional: un reintento con la misma clave en 15 min no abona dos veces; responde `repetida`) |
 | `POST /api/recargas/entregas/` | Operador | Confirma que el punto de recarga grabó la tarjeta |
 
 Ejemplo de sincronización:

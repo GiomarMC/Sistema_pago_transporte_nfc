@@ -1,5 +1,7 @@
-// Pantallas del validador en la LCD SSD1283A (130x130): espera, PASE, RECHAZADA
-// y ATENCION. Compartido por el firmware de pantalla y el del validador.
+// Pantallas del validador: espera, PASE, RECHAZADA y ATENCION. Compartido por el
+// firmware de pantalla y el del validador. Dos implementaciones con la misma API:
+//   - LCD SSD1283A 130x130 por SPI (PantallaUI.cpp, la de por defecto)
+//   - OLED 1,3" 128x64 por I2C (PantallaUI_OLED.cpp, con -DPANTALLA_OLED)
 #pragma once
 #include <Arduino.h>
 
@@ -15,7 +17,15 @@ void resultado(char tipo, const String &l1, const String &l2 = "", const String 
 // Cambia las dos líneas pequeñas de la pantalla de espera (no interrumpe un resultado).
 void espera(const String &l1, const String &l2);
 
-// Llamar en cada vuelta de loop(): vuelve a la espera cuando toca.
+// Barra superior de espera: canal activo (W, BT o -), señal en dBm/2
+// y cantidad de eventos pendientes. No interrumpe la pantalla de resultado.
+void estadoCanal(const char *canal, int8_t senal, uint16_t pendientes);
+
+// Indicador de sincronización: un circulito que gira en la barra superior de la espera mientras se envían o reciben
+// datos. Solo redibuja su esquina (no toca el resto ni interrumpe un resultado); llamar con el estado en cada loop().
+void actividad(bool activa);
+
+// Llamar en cada vuelta de loop(): vuelve a la espera cuando toca y hace girar el indicador.
 void actualizar();
 
 // Pantalla fija con un título y hasta 6 líneas (p. ej. los datos del portal de

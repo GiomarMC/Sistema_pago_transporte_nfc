@@ -185,6 +185,52 @@ class RecargaTests(Base):
                                             "recarga_en_tarjeta": 1}, format="json")
         self.assertEqual(r.status_code, 409)
 
+    # --- #271: un reintento del punto de recarga no abona dos veces ---------------------------------
+
+    def recargar_en_punto(self, t, clave, monto=300):
+        return self.op.post("/api/recargas/", {"tarjeta": t.id, "uid": t.uid, "monto": monto,
+                                               "recarga_en_tarjeta": 1, "clave": clave}, format="json")
+
+    def test_reintento_con_la_misma_clave_no_abona_otra_vez(self):
+        t = self.emitir()
+        saldo = Cuenta.objects.get(pk=t.cuenta_id).saldo
+        primera = self.recargar_en_punto(t, "a" * 32)  # la respuesta se pierde: el programa reintenta
+        segunda = self.recargar_en_punto(t, "a" * 32)
+        self.assertEqual((primera.status_code, segunda.status_code), (201, 200))
+        self.assertEqual((primera.data["repetida"], segunda.data["repetida"]), (False, True))
+        self.assertEqual(segunda.data["recarga"]["id"], primera.data["recarga"]["id"])
+        self.assertEqual((segunda.data["abono"], segunda.data["hasta_seq"]), (300, 2))
+        self.assertEqual(Recarga.objects.filter(cuenta_id=t.cuenta_id, origen="punto").count(), 1)
+        self.assertEqual(Cuenta.objects.get(pk=t.cuenta_id).saldo, saldo + 300)
+        self.assertEqual(Movimiento.objects.filter(
+            ref=f"R{primera.data['recarga']['id']}").count(), 1)
+        self.assertEqual(Movimiento.objects.filter(cuenta_id=t.cuenta_id, tipo="recarga").count(),
+                         Recarga.objects.filter(cuenta_id=t.cuenta_id).count())
+
+    def test_otra_clave_o_fuera_de_la_ventana_es_una_recarga_nueva(self):
+        t = self.emitir()
+        primera = self.recargar_en_punto(t, "a" * 32)
+        self.assertFalse(self.recargar_en_punto(t, "b" * 32).data["repetida"])
+        # Días después, con la tarjeta igual (la grabación falló y no volvió a pasar), paga otra vez
+        Recarga.objects.filter(pk=primera.data["recarga"]["id"]).update(
+            creada=timezone.now() - timedelta(minutes=16))
+        self.assertFalse(self.recargar_en_punto(t, "a" * 32).data["repetida"])
+        self.assertEqual(Recarga.objects.filter(cuenta_id=t.cuenta_id, origen="punto").count(), 3)
+
+    def test_clave_repetida_con_otro_monto_se_rechaza(self):
+        t = self.emitir()
+        self.recargar_en_punto(t, "a" * 32)
+        self.assertEqual(self.recargar_en_punto(t, "a" * 32, monto=500).status_code, 409)
+        self.assertEqual(self.recargar_en_punto(t, "no-hex").status_code, 400)
+
+    def test_sin_clave_sigue_abonando_cada_vez(self):
+        t = self.emitir()
+        for _ in range(2):
+            r = self.op.post("/api/recargas/", {"tarjeta": t.id, "uid": t.uid, "monto": 300,
+                                                "recarga_en_tarjeta": 1}, format="json")
+            self.assertFalse(r.data["repetida"])
+        self.assertEqual(Recarga.objects.filter(cuenta_id=t.cuenta_id, origen="punto").count(), 2)
+
 
 class EmisionTests(Base):
     def test_documento_repetido(self):

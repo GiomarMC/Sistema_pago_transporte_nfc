@@ -19,31 +19,28 @@ Con --saldo, a continuación hace una recarga en punto con la misma tarjeta.
 
 import argparse
 import sys
+import urllib.parse
 from datetime import date
 
 import api_cliente
+from comprobante import abrir_comprobante
 from api_cliente import ErrorAPI, SinConexion
 from config import TARIFA_POR_NOMBRE, TARIFAS, formato_soles, parsear_soles
 from recargar import ErrorRecarga, recargar_tarjeta
 from tarjeta import claves, formato
-from tarjeta.ntag215 import (CFGLCK, NFC_CNT_EN, NFC_CNT_PWD_PROT, PAG_CFG0, PAG_CFG1,
-                             PAG_PACK, PAG_PWD, PROT, ErrorTarjeta, NTAG215)
+from tarjeta.base import (ErrorTarjeta, TarjetaAjena, TarjetaPersonalizable, TipoNoSoportado,
+                          esperar_tarjeta)
 
 
-def preparar_acceso(t: NTAG215, forzar: bool):
-    """Comprueba que la tarjeta se puede emitir y deja la sesión autenticada si
-    hace falta. Devuelve los 8 bytes actuales de CFG0+CFG1."""
-    if not t.es_ntag215():
-        raise ErrorTarjeta("no es una NTAG215")
-
-    pwd, pack = claves.contrasena(t.uid)
-    if t.puede_leer(formato.PAG_INICIO):
-        ya_emitida = t.leer(formato.PAG_INICIO, formato.PAG_INICIO)[:2] == formato.MARCA
+def preparar_acceso(t: TarjetaPersonalizable, forzar: bool):
+    """Comprueba que la tarjeta (TarjetaFisica y Personalizable) se puede emitir y
+    deja la sesión autenticada si hace falta."""
+    if not t.protegida():
+        ya_emitida = t.leer_area()[:2] == formato.MARCA
     else:
         # Protegida: solo seguimos si es nuestra (responde con el PACK esperado)
         try:
-            if t.autenticar(pwd) != pack:
-                raise ErrorTarjeta("PACK incorrecto")
+            t.autenticar()
         except ErrorTarjeta:
             raise ErrorTarjeta("la tarjeta tiene una contraseña que no es de este sistema")
         ya_emitida = True
@@ -51,37 +48,94 @@ def preparar_acceso(t: NTAG215, forzar: bool):
     if ya_emitida and not forzar:
         raise ErrorTarjeta("la tarjeta ya está emitida (usa --forzar para reemitirla)")
 
-    cfg = t.leer(PAG_CFG0, PAG_CFG1)
-    if cfg[4] & CFGLCK:
+    if t.configuracion_bloqueada():
         raise ErrorTarjeta("la configuración de la tarjeta está bloqueada de forma permanente")
-    return cfg
 
 
-def grabar(t: NTAG215, area: bytes, cfg: bytes):
-    pwd, pack = claves.contrasena(t.uid)
-    t.escribir_paginas(formato.PAG_INICIO, area)
-    # Orden importante: la contraseña primero y AUTH0 (que activa la protección) al final
-    t.escribir(PAG_PWD, pwd)
-    t.escribir(PAG_PACK, pack + b"\x00\x00")
-    access = (cfg[4] & ~(PROT | CFGLCK | NFC_CNT_EN | NFC_CNT_PWD_PROT | 0x07)) \
-        | PROT | NFC_CNT_EN | NFC_CNT_PWD_PROT   # AUTHLIM = 0: intentos ilimitados (pruebas)
-    t.escribir(PAG_CFG1, bytes([access]) + cfg[5:8])
-    t.escribir(PAG_CFG0, cfg[0:3] + bytes([formato.PAG_INICIO]))  # AUTH0
-
-
-def verificar(t: NTAG215, area: bytes):
+def verificar(t: TarjetaPersonalizable, area: bytes):
     """Relee la tarjeta en una sesión nueva, como lo haría un validador."""
-    pwd, pack = claves.contrasena(t.uid)
-    t.reactivar()
-    if t.puede_leer(formato.PAG_INICIO):
+    t.reiniciar_sesion()
+    if not t.protegida():
         raise ErrorTarjeta("verificación: la protección por contraseña no quedó activa")
-    if t.autenticar(pwd) != pack:
+    try:
+        t.autenticar()
+    except TarjetaAjena:
         raise ErrorTarjeta("verificación: PACK incorrecto")
-    leida = t.leer(formato.PAG_INICIO, formato.PAG_FIN)
+    leida = t.leer_area()
     if leida != area:
         raise ErrorTarjeta("verificación: los datos leídos no coinciden con los grabados")
     estado = formato.decodificar(leida, t.uid, claves.clave_firma(t.uid))
-    return estado, t.contador_nfc()
+    return estado, t.contador()
+
+
+def _dudoso(e):
+    """El servidor pudo recibir y aplicar la petición aunque no llegó la respuesta."""
+    return isinstance(e, SinConexion) or (isinstance(e, ErrorAPI) and e.estado >= 500)
+
+
+def _pendientes_del_uid(args, uid_hex):
+    """Tarjetas `pendiente` con este UID en la cuenta de la reserva dudosa."""
+    if args.cuenta is not None:
+        ruta = f"/api/cuentas/{args.cuenta}/"
+    else:
+        ruta = "/api/cuentas/?documento=" + urllib.parse.quote(args.dni, safe="")
+    try:
+        cuenta = api_cliente.llamar("GET", ruta)
+    except ErrorAPI as e:
+        if e.estado == 404:  # la cuenta no existe: la reserva no llegó a crear nada
+            return []
+        raise
+    return [t["id"] for t in cuenta["tarjetas"]
+            if t["uid"].upper() == uid_hex and t["estado"] == "pendiente"]
+
+
+def limpiar_reserva_dudosa(args, uid_hex):
+    """La reserva no obtuvo respuesta: busca en el servidor lo que haya podido crear y lo
+    cancela. Si no se puede comprobar, avisa de cómo limpiarlo a mano."""
+    donde = f"la cuenta {args.cuenta}" if args.cuenta is not None else f"el DNI {args.dni}"
+    try:
+        ids = _pendientes_del_uid(args, uid_hex)
+        for id_tarjeta in ids:
+            api_cliente.llamar("POST", f"/api/emisiones/{id_tarjeta}/cancelar/")
+            print(f"[!] La reserva no obtuvo respuesta, pero el servidor la había creado: "
+                  f"cancelada la tarjeta pendiente n.º {id_tarjeta} (UID {uid_hex})")
+        if not ids:
+            print(f"[!] La reserva no obtuvo respuesta; en el servidor no quedó ninguna "
+                  f"tarjeta pendiente con UID {uid_hex} ({donde})")
+    except (ErrorAPI, SinConexion) as e:
+        print(f"[!] La reserva no obtuvo respuesta y no se pudo comprobar el servidor ({e}).")
+        print(f"    Puede haber quedado una tarjeta pendiente con UID {uid_hex} ({donde}).")
+        print("    Búscala en el admin/panel y cancélala con  POST /api/emisiones/<id>/cancelar/")
+
+
+def cancelar_reserva(id_tarjeta, uid_hex):
+    try:
+        api_cliente.llamar("POST", f"/api/emisiones/{id_tarjeta}/cancelar/")
+    except (ErrorAPI, SinConexion) as e:
+        print(f"[!] No se pudo cancelar la reserva {id_tarjeta} en el servidor (UID {uid_hex}): {e}")
+        print(f"    Comprueba su estado con  GET /api/tarjetas/{id_tarjeta}/  y, si sigue "
+              f"pendiente, cancélala con  POST /api/emisiones/{id_tarjeta}/cancelar/")
+
+
+def confirmar(id_tarjeta, contador):
+    """Confirma la emisión. Si la respuesta no llega, consulta si el servidor la aplicó."""
+    ruta = f"/api/emisiones/{id_tarjeta}/confirmar/"
+    try:
+        return api_cliente.llamar("POST", ruta, {"contador": contador})
+    except (ErrorAPI, SinConexion) as e:
+        if not _dudoso(e):
+            raise
+        try:
+            estado = api_cliente.llamar("GET", f"/api/tarjetas/{id_tarjeta}/")["estado"]
+        except (ErrorAPI, SinConexion):
+            raise e from None  # no se sabe: el llamador intenta cancelar y avisa si no puede
+        if estado != "activa":
+            raise
+        print("[!] La confirmación tardó demasiado, pero el servidor sí la aplicó: "
+              "la tarjeta está activa.")
+        print("    No se pueden mostrar las tarjetas anteriores bloqueadas ni el código de "
+              "activación; consúltalos en el servidor.")
+        return {"bloqueadas": []}
 
 
 def main():
@@ -92,6 +146,7 @@ def main():
     p.add_argument("--saldo", default="0", help="recarga inicial en soles, p. ej. 10.50")
     p.add_argument("--cuenta", type=int, help="emitir tarjeta de reemplazo para esta cuenta")
     p.add_argument("--forzar", action="store_true", help="reemitir una tarjeta ya emitida")
+    p.add_argument("--sin-comprobante", action="store_true", help="no abrir la hoja de activación")
     args = p.parse_args()
 
     if args.cuenta is None and not (args.nombre and args.dni and args.tarifa):
@@ -103,12 +158,17 @@ def main():
     except ValueError as e:
         p.error(str(e))
 
-    t = NTAG215.esperar()
+    try:
+        t = esperar_tarjeta()
+    except TipoNoSoportado as e:
+        print(f"Tarjeta detectada: UID {e.uid.hex().upper()}")
+        sys.exit(f"[X] No se emitió la tarjeta: {e}")
     uid_hex = t.uid.hex().upper()
     print(f"Tarjeta detectada: UID {uid_hex}")
     reserva = None
+    reserva_enviada = False
     try:
-        cfg = preparar_acceso(t, args.forzar)
+        preparar_acceso(t, args.forzar)
 
         # 1) Reserva en el servidor: crea la cuenta si es nueva y asigna n.º de tarjeta
         peticion = {"uid": uid_hex}
@@ -117,6 +177,7 @@ def main():
         else:
             peticion.update(nombre=args.nombre, documento=args.dni,
                             tarifa=TARIFA_POR_NOMBRE[args.tarifa])
+        reserva_enviada = True
         reserva = api_cliente.llamar("POST", "/api/emisiones/", peticion)
 
         # 2) Grabar con el saldo real de la cuenta, que ya incluye todas sus recargas
@@ -126,18 +187,16 @@ def main():
         area = formato.codificar_emision(cab, reserva["saldo"], t.uid,
                                          claves.clave_firma(t.uid), reserva["recarga_inicial"])
         print("Grabando...")
-        grabar(t, area, cfg)
+        t.personalizar(area)
         estado, contador = verificar(t, area)
 
         # 3) Confirmar: activa la tarjeta y bloquea las anteriores de la cuenta
-        confirmacion = api_cliente.llamar(
-            "POST", f"/api/emisiones/{reserva['tarjeta']}/confirmar/", {"contador": contador})
+        confirmacion = confirmar(reserva["tarjeta"], contador)
     except (ErrorTarjeta, formato.ErrorFormato, ErrorAPI, SinConexion) as e:
         if reserva is not None:
-            try:
-                api_cliente.llamar("POST", f"/api/emisiones/{reserva['tarjeta']}/cancelar/")
-            except (ErrorAPI, SinConexion):
-                print(f"[!] No se pudo cancelar la reserva {reserva['tarjeta']} en el servidor")
+            cancelar_reserva(reserva["tarjeta"], uid_hex)
+        elif reserva_enviada and _dudoso(e):
+            limpiar_reserva_dudosa(args, uid_hex)
         t.cerrar()
         sys.exit(f"[X] No se emitió la tarjeta: {e}")
 
@@ -147,19 +206,42 @@ def main():
     print("[OK] Tarjeta emitida y verificada")
     print(f"  Cliente:     {cuenta['nombre']} (DNI {cuenta['documento']}) — cuenta {cuenta['id']}")
     print(f"  Tarjeta:     n.º {reserva['tarjeta']}, UID {uid_hex}")
+    if confirmacion.get("numero_impreso"):
+        print(f"  Número:      {confirmacion['numero_impreso']}")
     print(f"  Tarifa:      {nombre_tarifa} ({formato_soles(precio)} por viaje)")
     print(f"  Saldo:       {formato_soles(estado.registro.saldo)}")
     print(f"  Contador:    {contador}")
     for ant in confirmacion["bloqueadas"]:
         print(f"  Bloqueada:   tarjeta anterior n.º {ant['id']} (UID {ant['uid']})")
+    for solicitud_id in confirmacion.get("reposiciones_entregadas", []):
+        print(f"  Reposición:  solicitud n.º {solicitud_id} entregada")
 
+    # La recarga va antes del comprobante: abrir el navegador tarda y la tarjeta se queda esperando (#271)
     if recarga:
         try:
             _, saldo, _, _ = recargar_tarjeta(t, recarga)
             print(f"  Recarga:     {formato_soles(recarga)} -> saldo {formato_soles(saldo)}")
         except (ErrorRecarga, ErrorTarjeta, SinConexion) as e:
             print(f"[!] La tarjeta quedó emitida, pero la recarga inicial falló: {e}")
-            print("    Repítela con:  python3 recargar.py --monto " + args.saldo)
+            abonada = e.abonada if isinstance(e, ErrorRecarga) else False
+            if abonada is None:
+                print("    Repítela antes de 15 minutos con la tarjeta en el lector (no se abonará "
+                      "dos veces):  python3 recargar.py --monto " + args.saldo)
+            elif not abonada:
+                print("    Repítela con:  python3 recargar.py --monto " + args.saldo)
+
+    codigo = confirmacion.get("codigo_activacion")
+    if codigo:
+        print(f"  Activación:  {codigo} (vence {confirmacion['codigo_expira']})")
+        if not args.sin_comprobante:
+            try:
+                html = api_cliente.llamar_html(
+                    "POST", f"/api/tarjetas/{reserva['tarjeta']}/comprobante/", {"codigo": codigo})
+                if not abrir_comprobante(html):
+                    print("[!] El navegador no abrió el comprobante; conserva el código mostrado arriba.")
+            except (ErrorAPI, SinConexion, OSError) as e:
+                print(f"[!] La tarjeta está emitida, pero no se pudo abrir el comprobante: {e}")
+
     t.cerrar()
 
 
