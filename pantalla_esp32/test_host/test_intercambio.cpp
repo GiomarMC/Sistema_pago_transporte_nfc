@@ -43,7 +43,7 @@ struct Piezas {
   PaquetesFirmados firmados;
   AplicadorListas aplicador;
   explicit Piezas(SistemaArchivos &fs)
-      : estado(fs), cola(fs, estado), ajenos(fs), lista(fs), recargas(fs), tarifas(fs), firmados(fs),
+      : estado(fs), cola(fs, estado, nullptr, 10), ajenos(fs), lista(fs), recargas(fs), tarifas(fs), firmados(fs),
         aplicador(estado, lista, recargas, tarifas, firmados) {
     estado.cargar();
     cola.iniciar();
