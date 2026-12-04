@@ -73,7 +73,8 @@ class ColaEventos {
   // Copia hasta `max` eventos con id MAYOR que `desdeId`, en orden. Devuelve cuántos.
   size_t leerDesde(uint32_t desdeId, sp::Evento *salida, size_t max);
 
-  // El servidor confirmó hasta este id: se guarda y, si toca vaciar o reescribir (ver arriba), se compacta. Con compactarAhora = false
+  // El servidor confirmó hasta este id: se guarda y, si toca vaciar o reescribir (ver arriba), se compacta.
+  // Con compactarAhora = false
   // solo se guarda el acuse (una escritura del estado) y la compactación queda pendiente (compactacionPendiente()):
   // se hace luego, en dos pasos, con compactarPaso(). Compactar todo junto cuesta ~2 s en la microSD real.
   bool acusarHasta(uint32_t id, bool compactarAhora = true);

@@ -39,6 +39,9 @@ bool ColaEventos::iniciar() {
   // Con el archivo vacío (todo compactado) los ids siguen desde lo guardado en el estado
   ultimoId_ = ultimoEnArchivo;
   if (siguienteGuardado > 0 && siguienteGuardado - 1 > ultimoId_) ultimoId_ = siguienteGuardado - 1;
+  // Si el servidor confirmó de más y se cortó la luz antes de guardar siguiente_id, el acuse también marca los ids
+  const uint32_t acusado = estado_.estado().hastaAcusado;
+  if (acusado > ultimoId_) ultimoId_ = acusado;
   if (cantidad_ == 0) primerId_ = ultimoId_ + 1;
   // Si se cortó la luz tras guardar un acuse (o tras guardar siguiente_id y antes de truncar), la compactación
   // sigue pendiente
@@ -95,6 +98,11 @@ bool ColaEventos::agregar(sp::Evento &e) {
   if (sp::eventoABytes(e, r) == 0) return false;
 
   if (!asegurarAbierto()) return false;
+  // El servidor confirmó de más y el vaciado sigue pendiente: los registros del archivo ya están confirmados y
+  // el nuevo no sería consecutivo con ellos. siguiente_id se guarda ANTES de truncar para no reutilizar ids.
+  if (hayHueco()) {
+    if (!estado_.fijarSiguienteId(ultimoId_ + 1) || !truncar()) return false;
+  }
   if (!tamanoVerificado_) {
     const size_t tam = abierto_->tamano();
     if (tam > (cantidad_ + 1) * TAM) {
@@ -116,6 +124,7 @@ bool ColaEventos::agregar(sp::Evento &e) {
   if (cantidad_ == 0) primerId_ = e.idEvento;
   ultimoId_ = e.idEvento;
   cantidad_++;
+  compactarPendiente_ = hayQueVaciar() || hayQueReescribir();
   return true;
 }
 

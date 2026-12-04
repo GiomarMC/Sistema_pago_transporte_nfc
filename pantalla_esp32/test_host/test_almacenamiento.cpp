@@ -667,6 +667,74 @@ void atascoReescribe() {
   assert(c2.acusarHasta(25) && c2.registros() == 40 && !c2.compactacionPendiente());
 }
 
+// El servidor confirma de más y entra un cobro antes de compactarPaso(): se vacía primero, sin ids salteados
+void agregarConVaciadoPendiente() {
+  FsFalso fs;
+  EstadoPersistente est(fs);
+  est.cargar();
+  ColaEventos cola(fs, est, alIncidencia);
+  cola.iniciar();
+  for (uint32_t i = 1; i <= 3; i++) {
+    sp::Evento e = evento(i);
+    assert(cola.agregar(e));
+  }
+  assert(cola.acusarHasta(8, false) && cola.compactacionPendiente() && cola.ultimoId() == 8);
+  sp::Evento n = evento(9);
+  assert(cola.agregar(n) && n.idEvento == 9 && cola.registros() == 1 && cola.pendientes() == 1);
+  sp::Evento sal[2];
+  assert(cola.leerDesde(cola.ultimoAcusado(), sal, 2) == 1 && igual(sal[0], n));
+  assert(!cola.compactacionPendiente());
+  assert(cola.acusarHasta(9) && cola.pendientes() == 0);
+  sp::Evento m = evento(10);
+  assert(cola.agregar(m) && m.idEvento == 10 && cola.leerDesde(9, sal, 2) == 1 && igual(sal[0], m));
+
+  // con un corte de energía en cada operación de ese agregar
+  int cortes = 0;
+  for (long k = 0;; k++) {
+    FsFalso f;
+    {
+      EstadoPersistente e(f);
+      e.cargar();
+      ColaEventos c(f, e, alIncidencia);
+      c.iniciar();
+      for (uint32_t i = 1; i <= 3; i++) {
+        sp::Evento ev = evento(i);
+        assert(c.agregar(ev));
+      }
+      assert(c.acusarHasta(8, false));
+    }
+    bool cortado = false, devuelto = false;
+    sp::Evento nuevo = evento(9);
+    {
+      EstadoPersistente e(f);
+      e.cargar();
+      ColaEventos c(f, e, alIncidencia);
+      c.iniciar();
+      f.programarCorte(k);
+      try {
+        devuelto = c.agregar(nuevo);
+      } catch (CorteDeEnergia &) {
+        cortado = true;
+      }
+    }
+    f.sinCorte();
+    if (!cortado) break;
+    cortes++;
+    f.aplicarCorte();
+    EstadoPersistente e(f);
+    e.cargar();
+    ColaEventos c(f, e, alIncidencia);
+    assert(c.iniciar() && !devuelto && c.ultimoId() >= 8 && c.siguienteId() >= 9);
+    sp::Evento otro = evento(10);
+    assert(c.agregar(otro) && otro.idEvento >= 9);  // nunca se repite ni se baja de 9
+    sp::Evento s[4];
+    const size_t cuantos = c.leerDesde(8, s, 4);
+    assert(cuantos >= 1 && s[cuantos - 1].idEvento == otro.idEvento);
+    for (size_t i = 1; i < cuantos; i++) assert(s[i].idEvento == s[i - 1].idEvento + 1);
+  }
+  assert(cortes >= 2);
+}
+
 // Si una operación sobre el handle falla se suelta y se reabre en la siguiente llamada
 void reabrirTrasFalloDelHandle() {
   FsFalso fs;
@@ -740,6 +808,7 @@ int main() {
   vaciadoCorteEnCadaOperacion();
   atascoReescribe();
   reabrirTrasFalloDelHandle();
+  agregarConVaciadoPendiente();
   printf("  #129: eventos.bin abierto una vez, sin compactar tras cada acuse, vaciado al umbral con cortes, reescritura en atascos y reapertura OK\n");
   puts("M3-01/02 almacenamiento: estado atómico (50 cortes), cola binaria, compactación y 20 cortes en cobros OK");
 }
