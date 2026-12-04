@@ -6,6 +6,14 @@
 
 namespace {
 
+// Búfer de stdio de cada archivo abierto. El framework (FS/src/vfs_api.cpp:305) abre con setvbuf de 4096 B, que newlib
+// reserva en el acto; pero FatFs ya guarda un sector en FIL.buf (4096 B por hueco de max_files, reservados al montar),
+// así que era un doble búfer: con 6 archivos abiertos, ~24 KB de montón (#129). Cambiarlo con setvbuf libera el de
+// 4096 B (newlib lo libera al sustituirlo) y deja uno de un sector. Sin búfer no se puede (_IONBF pide el FILE*, que
+// File no da), y 512 B basta: una lectura suelta en una posición (leerEn) ya no trae 4096 B de la microSD, y las
+// lecturas y escrituras largas se saltan el búfer.
+constexpr size_t BUFER_ARCHIVO = 512;
+
 class ArchivoSD : public Archivo {
  public:
   ArchivoSD(File f, Modo modo) : f_(f), modo_(modo) {}
@@ -66,6 +74,7 @@ std::unique_ptr<Archivo> ArchivosSD::abrir(const char *ruta, Modo modo) {
                 : modo == Modo::ABRIR   ? FILE_APPEND : "r+";
   File f = SD.open(c, m);
   if (!f || f.isDirectory()) return nullptr;
+  f.setBufferSize(BUFER_ARCHIVO);  // antes de la primera E/S; si falla se queda el de 4096 B del framework
   return std::unique_ptr<Archivo>(new ArchivoSD(f, modo));
 }
 

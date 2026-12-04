@@ -193,11 +193,11 @@ struct SyncV2 {
   uint32_t horaVista = 0;
 };
 std::unique_ptr<SyncV2> v2;
-TareaFondo tareaMqtt("mqtt");
+TareaFondo tareaMqtt("mqtt");  // conecta MQTT/TLS sin parar loop() (#129)
 // Comprueba la firma ECDSA de lo que llega del servidor (~67 ms) sin parar loop() (#129). Aparte de la de MQTT: con
 // ella ocupada conectando, la firma se comprobaría en el acto. SHA-256 y micro-ecc piden poca pila
 TareaFondo tareaEcdsa("ecdsa", 3072);  // usa ~1,5 KB (medido en la 106)
-constexpr uint32_t BUSCAR_TARJETA_MS = 0;  // esperarTarjeta(): con 0, un solo intento  // conecta MQTT/TLS sin parar loop() (#129)
+constexpr uint32_t BUSCAR_TARJETA_MS = 0;  // esperarTarjeta(): con 0, un solo intento
 uint8_t canalEspNowConfigurado = 1;  // espnow_canal: el de ESP-NOW sin WiFi
 void alCanalDelWifi(uint8_t canal);  // más abajo, con el gestor ya creado
 bool puedeEscanearWifi();

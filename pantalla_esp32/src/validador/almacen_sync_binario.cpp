@@ -8,12 +8,17 @@ struct AlmacenSyncBinario::Trabajo {
   bool tarifas = false;
   bool urgente = false;
   size_t largo = 0;  // del paquete (LISTAS)
-  union {
+  // LISTAS (con su paquete) o TARIFAS, nunca los dos: comparten el espacio (antes el paquete de 2 KB se reservaba
+  // también para unas TARIFAS; #129)
+  struct DatosListas {
     sp::Listas listas;
+    uint8_t paquete[sp::TAM_MAXIMO];
+  };
+  union {
+    DatosListas d;
     sp::Tarifas tarifasLista;
   };
-  uint8_t paquete[sp::TAM_MAXIMO];
-  Trabajo() { memset(&listas, 0, sizeof(listas)); }
+  Trabajo() { memset(&d, 0, sizeof(d)); }
 };
 
 struct AlmacenSyncBinario::Ajeno {
@@ -59,9 +64,9 @@ void AlmacenSyncBinario::aplicarListas(const sp::Listas &listas, const uint8_t *
     return;
   }
   t->urgente = listas.urgente;
-  t->listas = listas;
-  t->largo = (paquete && largo <= sizeof(t->paquete)) ? largo : 0;
-  if (t->largo) memcpy(t->paquete, paquete, t->largo);
+  t->d.listas = listas;
+  t->largo = (paquete && largo <= sizeof(t->d.paquete)) ? largo : 0;
+  if (t->largo) memcpy(t->d.paquete, paquete, t->largo);
   cola_t_[nTrabajos_++] = t;
 }
 
@@ -186,7 +191,7 @@ bool AlmacenSyncBinario::paso(bool lectorLibre) {
   if (Trabajo *t = siguienteTrabajo()) {
     enCursoTarifas_ = t->tarifas;
     const Res r = t->tarifas ? aplicador_.empezarTarifas(t->tarifasLista)
-                             : aplicador_.empezarListas(t->listas, t->largo ? t->paquete : nullptr, t->largo);
+                             : aplicador_.empezarListas(t->d.listas, t->largo ? t->d.paquete : nullptr, t->largo);
     quitar(t);
     if (r == Res::EN_CURSO) return darPaso();
     contar(r);  // ya tenía el resultado: repetida, salto, inválida...
