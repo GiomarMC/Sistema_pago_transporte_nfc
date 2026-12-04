@@ -80,10 +80,12 @@ def _grabar(t, ranura, datos):
                            f"{PENDIENTE}", abonada=True) from e
 
 
-def recargar_tarjeta(t: TarjetaFisica, monto: int):
+def recargar_tarjeta(t: TarjetaFisica, monto: int, avisar=None):
     """Recarga en punto con la tarjeta ya conectada. Pide al servidor la recarga
     (y las remotas pendientes), graba el nuevo saldo y confirma la entrega.
-    Devuelve (saldo anterior, saldo nuevo, abonado, datos de la cuenta)."""
+    Devuelve (saldo anterior, saldo nuevo, abonado, datos de la cuenta).
+    Los avisos van a `avisar` (por omisión, print)."""
+    avisar = avisar or print
     try:
         t.autenticar()
     except ErrorTarjeta:
@@ -114,7 +116,7 @@ def recargar_tarjeta(t: TarjetaFisica, monto: int):
         raise ErrorRecarga(f"el servidor no respondió ({e}): no se sabe si registró la recarga",
                            abonada=None) from e
     if resp.get("repetida"):
-        print("[i] Esta recarga ya estaba registrada (reintento): no se abona otra vez.")
+        avisar("[i] Esta recarga ya estaba registrada (reintento): no se abona otra vez.")
     abono, hasta = resp["abono"], resp["hasta_seq"]
     if not abono:
         return reg.saldo, reg.saldo, 0, resp["cuenta"]
@@ -130,8 +132,8 @@ def recargar_tarjeta(t: TarjetaFisica, monto: int):
             "contador": contador, "recarga": resp["recarga"]["id"] if resp["recarga"] else None})
     except (ErrorAPI, SinConexion) as e:
         # La tarjeta ya tiene el saldo; el servidor lo sabrá con el próximo viaje
-        print(f"[!] No se pudo confirmar la entrega al servidor ({e}); se confirmará sola "
-              "en el próximo viaje.")
+        avisar(f"[!] No se pudo confirmar la entrega al servidor ({e}); se confirmará sola "
+               "en el próximo viaje.")
     return reg.saldo, nuevo.saldo, abono, resp["cuenta"]
 
 

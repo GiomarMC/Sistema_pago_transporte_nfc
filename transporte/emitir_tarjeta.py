@@ -73,51 +73,51 @@ def _dudoso(e):
     return isinstance(e, SinConexion) or (isinstance(e, ErrorAPI) and e.estado >= 500)
 
 
-def _pendientes_del_uid(args, uid_hex):
+def _pendientes_del_uid(cuenta, dni, uid_hex):
     """Tarjetas `pendiente` con este UID en la cuenta de la reserva dudosa."""
-    if args.cuenta is not None:
-        ruta = f"/api/cuentas/{args.cuenta}/"
+    if cuenta is not None:
+        ruta = f"/api/cuentas/{cuenta}/"
     else:
-        ruta = "/api/cuentas/?documento=" + urllib.parse.quote(args.dni, safe="")
+        ruta = "/api/cuentas/?documento=" + urllib.parse.quote(dni, safe="")
     try:
-        cuenta = api_cliente.llamar("GET", ruta)
+        datos = api_cliente.llamar("GET", ruta)
     except ErrorAPI as e:
         if e.estado == 404:  # la cuenta no existe: la reserva no llegó a crear nada
             return []
         raise
-    return [t["id"] for t in cuenta["tarjetas"]
+    return [t["id"] for t in datos["tarjetas"]
             if t["uid"].upper() == uid_hex and t["estado"] == "pendiente"]
 
 
-def limpiar_reserva_dudosa(args, uid_hex):
+def limpiar_reserva_dudosa(cuenta, dni, uid_hex, avisar=print):
     """La reserva no obtuvo respuesta: busca en el servidor lo que haya podido crear y lo
     cancela. Si no se puede comprobar, avisa de cómo limpiarlo a mano."""
-    donde = f"la cuenta {args.cuenta}" if args.cuenta is not None else f"el DNI {args.dni}"
+    donde = f"la cuenta {cuenta}" if cuenta is not None else f"el DNI {dni}"
     try:
-        ids = _pendientes_del_uid(args, uid_hex)
+        ids = _pendientes_del_uid(cuenta, dni, uid_hex)
         for id_tarjeta in ids:
             api_cliente.llamar("POST", f"/api/emisiones/{id_tarjeta}/cancelar/")
-            print(f"[!] La reserva no obtuvo respuesta, pero el servidor la había creado: "
-                  f"cancelada la tarjeta pendiente n.º {id_tarjeta} (UID {uid_hex})")
+            avisar(f"[!] La reserva no obtuvo respuesta, pero el servidor la había creado: "
+                   f"cancelada la tarjeta pendiente n.º {id_tarjeta} (UID {uid_hex})")
         if not ids:
-            print(f"[!] La reserva no obtuvo respuesta; en el servidor no quedó ninguna "
-                  f"tarjeta pendiente con UID {uid_hex} ({donde})")
+            avisar(f"[!] La reserva no obtuvo respuesta; en el servidor no quedó ninguna "
+                   f"tarjeta pendiente con UID {uid_hex} ({donde})")
     except (ErrorAPI, SinConexion) as e:
-        print(f"[!] La reserva no obtuvo respuesta y no se pudo comprobar el servidor ({e}).")
-        print(f"    Puede haber quedado una tarjeta pendiente con UID {uid_hex} ({donde}).")
-        print("    Búscala en el admin/panel y cancélala con  POST /api/emisiones/<id>/cancelar/")
+        avisar(f"[!] La reserva no obtuvo respuesta y no se pudo comprobar el servidor ({e}).")
+        avisar(f"    Puede haber quedado una tarjeta pendiente con UID {uid_hex} ({donde}).")
+        avisar("    Búscala en el admin/panel y cancélala con  POST /api/emisiones/<id>/cancelar/")
 
 
-def cancelar_reserva(id_tarjeta, uid_hex):
+def cancelar_reserva(id_tarjeta, uid_hex, avisar=print):
     try:
         api_cliente.llamar("POST", f"/api/emisiones/{id_tarjeta}/cancelar/")
     except (ErrorAPI, SinConexion) as e:
-        print(f"[!] No se pudo cancelar la reserva {id_tarjeta} en el servidor (UID {uid_hex}): {e}")
-        print(f"    Comprueba su estado con  GET /api/tarjetas/{id_tarjeta}/  y, si sigue "
-              f"pendiente, cancélala con  POST /api/emisiones/{id_tarjeta}/cancelar/")
+        avisar(f"[!] No se pudo cancelar la reserva {id_tarjeta} en el servidor (UID {uid_hex}): {e}")
+        avisar(f"    Comprueba su estado con  GET /api/tarjetas/{id_tarjeta}/  y, si sigue "
+               f"pendiente, cancélala con  POST /api/emisiones/{id_tarjeta}/cancelar/")
 
 
-def confirmar(id_tarjeta, contador):
+def confirmar(id_tarjeta, contador, avisar=print):
     """Confirma la emisión. Si la respuesta no llega, consulta si el servidor la aplicó."""
     ruta = f"/api/emisiones/{id_tarjeta}/confirmar/"
     try:
@@ -131,11 +131,86 @@ def confirmar(id_tarjeta, contador):
             raise e from None  # no se sabe: el llamador intenta cancelar y avisa si no puede
         if estado != "activa":
             raise
-        print("[!] La confirmación tardó demasiado, pero el servidor sí la aplicó: "
-              "la tarjeta está activa.")
-        print("    No se pueden mostrar las tarjetas anteriores bloqueadas ni el código de "
-              "activación; consúltalos en el servidor.")
+        avisar("[!] La confirmación tardó demasiado, pero el servidor sí la aplicó: "
+               "la tarjeta está activa.")
+        avisar("    No se pueden mostrar las tarjetas anteriores bloqueadas ni el código de "
+               "activación; consúltalos en el servidor.")
         return {"bloqueadas": []}
+
+
+class ErrorEmision(Exception):
+    """La tarjeta no se emitió; el mensaje dice por qué (la causa original va en __cause__)."""
+
+
+def emitir(t: TarjetaPersonalizable, *, nombre=None, dni=None, tarifa=None, cuenta=None,
+           forzar=False, avisar=print):
+    """Reserva -> graba -> verifica -> confirma, con la tarjeta ya conectada (el llamador la
+    cierra). Cliente nuevo: nombre, dni y tarifa (nombre de TARIFA_POR_NOMBRE); reemplazo:
+    cuenta. Si algo falla cancela la reserva (o limpia la dudosa) y lanza ErrorEmision.
+    Devuelve un dict con uid, reserva, cabecera, estado, contador y confirmacion."""
+    uid_hex = t.uid.hex().upper()
+    reserva = None
+    reserva_enviada = False
+    try:
+        preparar_acceso(t, forzar)
+
+        # 1) Reserva en el servidor: crea la cuenta si es nueva y asigna n.º de tarjeta
+        peticion = {"uid": uid_hex}
+        if cuenta is not None:
+            peticion["cuenta"] = cuenta
+        else:
+            peticion.update(nombre=nombre, documento=dni, tarifa=TARIFA_POR_NOMBRE[tarifa])
+        reserva_enviada = True
+        reserva = api_cliente.llamar("POST", "/api/emisiones/", peticion)
+
+        # 2) Grabar con el saldo real de la cuenta, que ya incluye todas sus recargas
+        #    (también las remotas que no llegaron a la tarjeta anterior)
+        cab = formato.Cabecera(reserva["tarjeta"], reserva["cuenta"]["id"], reserva["tarifa"],
+                               date.today())
+        area = formato.codificar_emision(cab, reserva["saldo"], t.uid,
+                                         claves.clave_firma(t.uid), reserva["recarga_inicial"])
+        avisar("Grabando...")
+        t.personalizar(area)
+        estado, contador = verificar(t, area)
+
+        # 3) Confirmar: activa la tarjeta y bloquea las anteriores de la cuenta
+        confirmacion = confirmar(reserva["tarjeta"], contador, avisar)
+    except (ErrorTarjeta, formato.ErrorFormato, ErrorAPI, SinConexion) as e:
+        if reserva is not None:
+            cancelar_reserva(reserva["tarjeta"], uid_hex, avisar)
+        elif reserva_enviada and _dudoso(e):
+            limpiar_reserva_dudosa(cuenta, dni, uid_hex, avisar)
+        raise ErrorEmision(str(e)) from e
+    return {"uid": uid_hex, "reserva": reserva, "cabecera": cab, "estado": estado,
+            "contador": contador, "confirmacion": confirmacion}
+
+
+def lineas_resultado(r):
+    """Resumen de una emisión (lo que devuelve emitir()) en líneas de texto."""
+    reserva, cab, estado = r["reserva"], r["cabecera"], r["estado"]
+    confirmacion, cuenta = r["confirmacion"], r["reserva"]["cuenta"]
+    nombre_tarifa, precio = TARIFAS.get(cab.tarifa, (cuenta["tarifa_nombre"], 0))
+    lineas = ["[OK] Tarjeta emitida y verificada",
+              f"  Cliente:     {cuenta['nombre']} (DNI {cuenta['documento']}) — cuenta {cuenta['id']}",
+              f"  Tarjeta:     n.º {reserva['tarjeta']}, UID {r['uid']}"]
+    if confirmacion.get("numero_impreso"):
+        lineas.append(f"  Número:      {confirmacion['numero_impreso']}")
+    lineas += [f"  Tarifa:      {nombre_tarifa} ({formato_soles(precio)} por viaje)",
+               f"  Saldo:       {formato_soles(estado.registro.saldo)}",
+               f"  Contador:    {r['contador']}"]
+    for ant in confirmacion["bloqueadas"]:
+        lineas.append(f"  Bloqueada:   tarjeta anterior n.º {ant['id']} (UID {ant['uid']})")
+    for solicitud_id in confirmacion.get("reposiciones_entregadas", []):
+        lineas.append(f"  Reposición:  solicitud n.º {solicitud_id} entregada")
+    return lineas
+
+
+def abrir_comprobante_de(id_tarjeta, codigo):
+    """Pide el comprobante de activación y lo abre en el navegador (bloquea hasta 30 s).
+    Devuelve False si el navegador no lo abrió; lanza ErrorAPI, SinConexion u OSError."""
+    html = api_cliente.llamar_html("POST", f"/api/tarjetas/{id_tarjeta}/comprobante/",
+                                   {"codigo": codigo})
+    return abrir_comprobante(html)
 
 
 def main():
@@ -165,56 +240,16 @@ def main():
         sys.exit(f"[X] No se emitió la tarjeta: {e}")
     uid_hex = t.uid.hex().upper()
     print(f"Tarjeta detectada: UID {uid_hex}")
-    reserva = None
-    reserva_enviada = False
     try:
-        preparar_acceso(t, args.forzar)
-
-        # 1) Reserva en el servidor: crea la cuenta si es nueva y asigna n.º de tarjeta
-        peticion = {"uid": uid_hex}
-        if args.cuenta is not None:
-            peticion["cuenta"] = args.cuenta
-        else:
-            peticion.update(nombre=args.nombre, documento=args.dni,
-                            tarifa=TARIFA_POR_NOMBRE[args.tarifa])
-        reserva_enviada = True
-        reserva = api_cliente.llamar("POST", "/api/emisiones/", peticion)
-
-        # 2) Grabar con el saldo real de la cuenta, que ya incluye todas sus recargas
-        #    (también las remotas que no llegaron a la tarjeta anterior)
-        cab = formato.Cabecera(reserva["tarjeta"], reserva["cuenta"]["id"], reserva["tarifa"],
-                               date.today())
-        area = formato.codificar_emision(cab, reserva["saldo"], t.uid,
-                                         claves.clave_firma(t.uid), reserva["recarga_inicial"])
-        print("Grabando...")
-        t.personalizar(area)
-        estado, contador = verificar(t, area)
-
-        # 3) Confirmar: activa la tarjeta y bloquea las anteriores de la cuenta
-        confirmacion = confirmar(reserva["tarjeta"], contador)
-    except (ErrorTarjeta, formato.ErrorFormato, ErrorAPI, SinConexion) as e:
-        if reserva is not None:
-            cancelar_reserva(reserva["tarjeta"], uid_hex)
-        elif reserva_enviada and _dudoso(e):
-            limpiar_reserva_dudosa(args, uid_hex)
+        r = emitir(t, nombre=args.nombre, dni=args.dni, tarifa=args.tarifa, cuenta=args.cuenta,
+                   forzar=args.forzar)
+    except ErrorEmision as e:
         t.cerrar()
         sys.exit(f"[X] No se emitió la tarjeta: {e}")
 
-    cuenta = reserva["cuenta"]
-    nombre_tarifa, precio = TARIFAS.get(cab.tarifa, (cuenta["tarifa_nombre"], 0))
+    reserva, confirmacion = r["reserva"], r["confirmacion"]
     print()
-    print("[OK] Tarjeta emitida y verificada")
-    print(f"  Cliente:     {cuenta['nombre']} (DNI {cuenta['documento']}) — cuenta {cuenta['id']}")
-    print(f"  Tarjeta:     n.º {reserva['tarjeta']}, UID {uid_hex}")
-    if confirmacion.get("numero_impreso"):
-        print(f"  Número:      {confirmacion['numero_impreso']}")
-    print(f"  Tarifa:      {nombre_tarifa} ({formato_soles(precio)} por viaje)")
-    print(f"  Saldo:       {formato_soles(estado.registro.saldo)}")
-    print(f"  Contador:    {contador}")
-    for ant in confirmacion["bloqueadas"]:
-        print(f"  Bloqueada:   tarjeta anterior n.º {ant['id']} (UID {ant['uid']})")
-    for solicitud_id in confirmacion.get("reposiciones_entregadas", []):
-        print(f"  Reposición:  solicitud n.º {solicitud_id} entregada")
+    print("\n".join(lineas_resultado(r)))
 
     # La recarga va antes del comprobante: abrir el navegador tarda y la tarjeta se queda esperando (#271)
     if recarga:
@@ -235,9 +270,7 @@ def main():
         print(f"  Activación:  {codigo} (vence {confirmacion['codigo_expira']})")
         if not args.sin_comprobante:
             try:
-                html = api_cliente.llamar_html(
-                    "POST", f"/api/tarjetas/{reserva['tarjeta']}/comprobante/", {"codigo": codigo})
-                if not abrir_comprobante(html):
+                if not abrir_comprobante_de(reserva["tarjeta"], codigo):
                     print("[!] El navegador no abrió el comprobante; conserva el código mostrado arriba.")
             except (ErrorAPI, SinConexion, OSError) as e:
                 print(f"[!] La tarjeta está emitida, pero no se pudo abrir el comprobante: {e}")
