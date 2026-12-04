@@ -29,6 +29,7 @@
 #include <LectorPuente.h>
 #include <EnlaceWifi.h>
 #include <PantallaUI.h>
+#include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <rom/ets_sys.h>
@@ -192,11 +193,11 @@ struct SyncV2 {
   uint32_t horaVista = 0;
 };
 std::unique_ptr<SyncV2> v2;
-TareaFondo tareaMqtt("mqtt");
+TareaFondo tareaMqtt("mqtt");  // conecta MQTT/TLS sin parar loop() (#129)
 // Comprueba la firma ECDSA de lo que llega del servidor (~67 ms) sin parar loop() (#129). Aparte de la de MQTT: con
 // ella ocupada conectando, la firma se comprobaría en el acto. SHA-256 y micro-ecc piden poca pila
 TareaFondo tareaEcdsa("ecdsa", 3072);  // usa ~1,5 KB (medido en la 106)
-constexpr uint32_t BUSCAR_TARJETA_MS = 0;  // esperarTarjeta(): con 0, un solo intento  // conecta MQTT/TLS sin parar loop() (#129)
+constexpr uint32_t BUSCAR_TARJETA_MS = 0;  // esperarTarjeta(): con 0, un solo intento
 uint8_t canalEspNowConfigurado = 1;  // espnow_canal: el de ESP-NOW sin WiFi
 void alCanalDelWifi(uint8_t canal);  // más abajo, con el gestor ya creado
 bool puedeEscanearWifi();
@@ -218,7 +219,20 @@ String estadoMostrado;      // estado del WiFi que se ve en la pantalla de esper
 String avisoClaves;         // "Falta clave validador"... en la pantalla de espera (ver revisarClaves())
 uint32_t botonDesde = 0, ultimoSaludo = 0, ultimoIntentoLector = 0;
 
+#ifndef M15_MEDIR_LOOP
+#define MEMORIA(etapa) ((void)0)
+#endif
 #ifdef M15_MEDIR_LOOP
+// La DRAM que malloc puede usar de verdad: ESP.getFreeHeap() y getMaxAllocHeap() cuentan también memoria que malloc no
+// alcanza (p. ej. IRAM) y dan cifras muy mayores (#129). min = el mínimo desde el arranque
+String textoMemoria() {
+  return "dram=" + String(heap_caps_get_free_size(MALLOC_CAP_8BIT)) +
+         " bloque=" + String(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)) +
+         " min=" + String(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
+}
+// Memoria tras una etapa del arranque o del enlace; se busca en el serie con "# M15 memoria"
+void memoria(const char *etapa) { Serial.println(String("# M15 memoria ") + etapa + ": " + textoMemoria()); }
+#define MEMORIA(etapa) memoria(etapa)
 struct MedirLoop {
   uint32_t inicio = micros();
   MedirLoop() { nPasosVuelta = 0; }
@@ -238,7 +252,7 @@ struct MedirLoop {
     if (millis() - ultimoReporte >= 10000) {
       // Con la memoria libre y el mayor bloque: TLS necesita decenas de KB seguidos (#129)
       Serial.println("# M15 loop_max_us=" + String(maximoUs) + " paso_max_us=" + String(pasoMaxUs) + " (" + pasoMaxNombre +
-                     ") heap=" + String(ESP.getFreeHeap()) + " bloque=" + String(ESP.getMaxAllocHeap()));
+                     ") " + textoMemoria());
       maximoUs = 0;
       pasoMaxUs = 0;
       ultimoReporte = millis();
@@ -657,6 +671,7 @@ void iniciarSyncV2() {
     return;
   }
   nuevo->canal.reset(new CanalMqtt(enlaceWifi, host.c_str(), almacen.validador(), clave.c_str(), &tareaMqtt));
+  MEMORIA("sync v2: tras crear CanalMqtt y TareaFondo");
   // ESP-NOW entre buses (M8): opcional, config.txt espnow=on [espnow_canal=N]. Comparte la radio con el WiFi: con el
   // WiFi conectado a un AP en otro canal que espnow_canal se pausa (por defecto el canal 1)
   uint8_t canalEspNow = 1;
@@ -674,6 +689,7 @@ void iniciarSyncV2() {
   const bool soloVecinos = almacen.config("subida") == "vecinos";
   if (soloVecinos && !nuevo->vecinos) log("subida=vecinos sin espnow=on: no hay por dónde subir los eventos");
   CanalPaquetes &subida = soloVecinos ? static_cast<CanalPaquetes &>(canalSinServidor) : *nuevo->canal;
+  MEMORIA("sync v2: tras crear ESP-NOW (sin iniciar)");
   nuevo->gestor.reset(new GestorEnlaces(enlaceWifi, subida, nuevo->vecinos.get()));
   nuevo->gestor->canalEspNow(canalEspNow);
   canalEspNowConfigurado = canalEspNow;
@@ -690,6 +706,7 @@ void iniciarSyncV2() {
   c.correccion = &correccionHora;
   c.verificador = &tareaEcdsa;
   nuevo->sinc.reset(new SincronizadorV2(*nuevo->almacenSync, c));
+  MEMORIA("sync v2: tras crear SincronizadorV2");
   if (nuevo->radio) {
     nuevo->intercambio.reset(new IntercambioVecinos(*nuevo->radio, *nuevo->sinc, *nuevo->almacenSync, almacen.validador()));
     sp::Baliza inicial;
@@ -702,6 +719,7 @@ void iniciarSyncV2() {
     using T = VecinosEspNow::Tasa;
     nuevo->vecinos->fijarTasas(T::ESTANDAR, T::LR250, T::LR250);
   }
+  MEMORIA("sync v2: tras iniciar WiFi y ESP-NOW");
   v2 = std::move(nuevo);
   log("Sincronización v2 activa: MQTT a " + host + " como validador " + String(almacen.validador()) +
       (v2->vecinos ? ", ESP-NOW en el canal " + String(canalEspNow) : String("")) +
@@ -744,6 +762,18 @@ void servicioSyncV2() {
   if (v2->intercambio) v2->intercambio->atender(ahora, canal != nullptr, !horaReal);
   PASO("loop: sync v2, paso de la microSD");
   v2->almacenSync->paso(true);
+#ifdef M15_MEDIR_LOOP
+  // Una sola vez cada cosa: el WiFi conectado y el enlace con el broker (MQTT/TLS) listo
+  static bool wifiVisto = false, mqttVisto = false;
+  if (!wifiVisto && enlaceWifi.estado() == EstadoEnlace::Listo) {
+    wifiVisto = true;
+    memoria("WiFi conectado");
+  }
+  if (!mqttVisto && canal) {
+    mqttVisto = true;
+    memoria("MQTT/TLS conectado");
+  }
+#endif
   const String estado = canal ? "WiFi OK" : (enlaceWifi.estado() == EstadoEnlace::Listo ? "Sin servidor" : "Sin WiFi");
   if (estado != v2->estado) {
     v2->estado = estado;
@@ -862,6 +892,7 @@ void setup() {
   // 115200 baudios (el informe de cada minuto, ~650 B, paraba loop() 64 ms; #129). 1 KB: la memoria hace falta para TLS
   Serial.setTxBufferSize(1024);
   Serial.begin(115200);
+  MEMORIA("inicio de setup");
   activarWatchdog();  // desde el principio: también vigila un cuelgue durante setup()
   registrarMotivoReinicio();
 #ifdef MARGEN_DOBLE_TOQUE_PRUEBA
@@ -880,6 +911,7 @@ void setup() {
   ui::iniciar();
   PASO("setup: pantalla Iniciando");
   ui::espera("Validador", "Iniciando...");
+  MEMORIA("tras la pantalla");
   pinMode(PIN_BOOT, INPUT_PULLUP);
   PASO("setup: hora guardada");
   if (const uint32_t h = horaGuardada()) {  // hora estimada para cobrar aunque no haya WiFi
@@ -889,11 +921,13 @@ void setup() {
   PASO("setup: microSD");
   almacen.alGuardarEvento(anotarEvento);  // antes de iniciar: así se anota todo evento nuevo
   almacen.iniciar();
+  MEMORIA("tras montar la microSD y cargar el almacen");
   PASO("setup: clave maestra");
   if (almacen.listo()) prepararClaveMaestra();
   PASO("setup: lector PN532");
   avisarBusLiberado(pulsosI2C);
   iniciarLector();
+  MEMORIA("tras el lector PN532");
   PASO("setup: modo sync");
   wifiApagado = almacen.config("wifi") == "off";
 #ifdef WIFI_APAGADO_PRUEBA
@@ -902,11 +936,13 @@ void setup() {
   if (wifiApagado) log("wifi=off: el WiFi no se enciende; solo se cobra (se guarda todo para subirlo después)");
   revisarClaves();
   iniciarSyncV2();
+  MEMORIA("tras iniciarSyncV2");
   PASO("setup: pantalla de espera");
   pantallaEspera();
   PASO("setup: portal");
   // Sin ninguna red guardada, el portal se abre solo (se cierra a los 10 min sin uso)
   if (almacen.listo() && almacen.configurado() && almacen.redes().empty()) abrirPortal();
+  MEMORIA("final de setup");
 }
 
 void loop() {

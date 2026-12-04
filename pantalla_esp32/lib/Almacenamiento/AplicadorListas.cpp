@@ -5,7 +5,8 @@
 #include <new>
 #include <vector>
 
-// El trabajo en curso. Va en el montón (unos 6 KB) y solo mientras dura.
+// El trabajo en curso. Va en el montón (unos 4 KB) y solo mientras dura. Un trabajo es de LISTAS o de TARIFAS, nunca de
+// los dos: comparten el mismo espacio (union) en vez de sumarse (antes 6280 B; la RAM es lo que falta con TLS, #129)
 struct AplicadorListas::Trabajo {
   enum class Fase : uint8_t {
     // LISTAS normal
@@ -21,10 +22,16 @@ struct AplicadorListas::Trabajo {
   bool ok = true;   // urgentes: si todos los bloqueos se pudieron guardar
   size_t i = 0;     // por dónde va el paso que recorre una lista
   size_t largo = 0;
-  sp::Listas listas;
-  sp::Tarifas tarifas;
+  struct DatosListas {
+    sp::Listas listas;
+    uint8_t paquete[sp::TAM_MAXIMO];  // el paquete firmado, para guardarlo al final
+  };
+  // sp::Listas y sp::Tarifas son POD (también van en la union sp::Paquete): sin constructores que llamar
+  union {
+    DatosListas d;
+    sp::Tarifas tarifas;
+  };
   std::vector<ListaNegra::Cambio> cambios;
-  uint8_t paquete[sp::TAM_MAXIMO];
 };
 
 AplicadorListas::~AplicadorListas() { delete trabajo_; }
@@ -73,13 +80,13 @@ AplicadorListas::Resultado AplicadorListas::empezarListas(const sp::Listas &l, c
 
   Trabajo *t = new (std::nothrow) Trabajo;
   if (!t) return Resultado::FALLO;
-  t->listas = l;
+  t->d.listas = l;
   t->urgente = l.urgente;
   t->foto = !l.urgente && l.versionDesde == 0;
   t->largo = paquete ? largo : 0;
-  if (paquete) memcpy(t->paquete, paquete, largo);
+  if (paquete) memcpy(t->d.paquete, paquete, largo);
   const size_t n = l.n < sp::MAX_ENTRADAS ? l.n : sp::MAX_ENTRADAS;
-  t->listas.n = static_cast<uint8_t>(n);
+  t->d.listas.n = static_cast<uint8_t>(n);
   if (!l.urgente) {
     for (size_t i = 0; i < n; i++) {
       const sp::EntradaLista &e = l.entradas[i];
@@ -130,8 +137,8 @@ AplicadorListas::Resultado AplicadorListas::pasoListas() {
     case Fase::BLOQUEAR: {
       // Un urgente solo bloquea (un desbloqueo urgente se ignora: desbloquear va siempre en orden). Un bloqueo por
       // paso: cada uno se guarda y vacía. Queda bloqueada en RAM aunque no se pueda guardar.
-      while (t.i < t.listas.n) {
-        const sp::EntradaLista &e = t.listas.entradas[t.i++];
+      while (t.i < t.d.listas.n) {
+        const sp::EntradaLista &e = t.d.listas.entradas[t.i++];
         if (e.tipo == sp::BLOQUEO && e.op == sp::AGREGAR) {
           t.ok = listaNegra_.bloqueoUrgente(e.a) && t.ok;
           return Resultado::EN_CURSO;
@@ -142,7 +149,7 @@ AplicadorListas::Resultado AplicadorListas::pasoListas() {
       return Resultado::EN_CURSO;
     }
     case Fase::GUARDAR_FIRMADO_URGENTE:
-      firmados_.guardar(t.paquete, t.largo);
+      firmados_.guardar(t.d.paquete, t.largo);
       return terminar(t.ok ? Resultado::URGENTE : Resultado::FALLO);
 
     case Fase::REINICIAR:
@@ -169,13 +176,13 @@ AplicadorListas::Resultado AplicadorListas::pasoListas() {
     }
 
     case Fase::RECARGAS:
-      if (!recargas_.aplicar(t.listas)) return terminar(Resultado::FALLO);
+      if (!recargas_.aplicar(t.d.listas)) return terminar(Resultado::FALLO);
       t.fase = Fase::VERSION;
       return Resultado::EN_CURSO;
 
     case Fase::VERSION:
       // La versión se guarda la última: un corte antes deja la anterior y el paquete se repite
-      if (!estado_.fijarVersiones(t.listas.versionHasta, estado_.estado().versionTarifas)) return terminar(Resultado::FALLO);
+      if (!estado_.fijarVersiones(t.d.listas.versionHasta, estado_.estado().versionTarifas)) return terminar(Resultado::FALLO);
       t.fase = Fase::QUITAR_URGENTES;
       t.i = 0;
       return Resultado::EN_CURSO;
@@ -193,7 +200,7 @@ AplicadorListas::Resultado AplicadorListas::pasoListas() {
       return t.largo ? Resultado::EN_CURSO : terminar(Resultado::APLICADA);
 
     case Fase::GUARDAR_FIRMADO:
-      firmados_.guardar(t.paquete, t.largo);
+      firmados_.guardar(t.d.paquete, t.largo);
       return terminar(Resultado::APLICADA);
 
     default:

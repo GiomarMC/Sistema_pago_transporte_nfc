@@ -4,6 +4,7 @@
 #include <PantallaUI.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_random.h>
 #include <esp_wifi.h>
 
@@ -45,7 +46,9 @@ void PortalWifi::iniciar() {
   claveRed_ = String(10000000 + esp_random() % 90000000);  // 8 cifras: el mínimo de WPA2
 
   // Las redes de alrededor se buscan antes de crear la propia (tarda unos 2 s)
-  log_("Portal: memoria libre " + String(ESP.getFreeHeap()) + " B (mayor bloque " + String(ESP.getMaxAllocHeap()) + " B)");
+  // DRAM que malloc puede usar de verdad (ESP.getFreeHeap() cuenta también memoria que malloc no alcanza)
+  log_("Portal: memoria libre " + String(heap_caps_get_free_size(MALLOC_CAP_8BIT)) + " B (mayor bloque " +
+       String(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)) + " B)");
   // Sin la reconexión automática: sin ninguna red guardada al alcance, el núcleo reintenta sin parar (NO_AP_FOUND) y
   // la radio salta de canal en canal buscándolas, así que la red del portal casi no emite y el celular no la ve.
   // EnlaceWifi la vuelve a activar al conectarse después del portal.
@@ -77,12 +80,13 @@ void PortalWifi::iniciar() {
   WiFi.softAPConfig(IP_PORTAL, IP_PORTAL, IPAddress(255, 255, 255, 0));
   bool creada = WiFi.softAP(nombreRed_.c_str(), claveRed_.c_str());
   if (!creada) {  // no se ve en el celular: se anota y se reintenta una vez
-    log_("Portal: ERROR, softAP falló (memoria libre " + String(ESP.getFreeHeap()) + " B); reintentando");
+    log_("Portal: ERROR, softAP falló (memoria libre " + String(heap_caps_get_free_size(MALLOC_CAP_8BIT)) +
+         " B); reintentando");
     delay(200);
     creada = WiFi.softAP(nombreRed_.c_str(), claveRed_.c_str());
   }
   log_(String("Portal: softAP ") + (creada ? "creada" : "FALLÓ") + ", canal " + String(WiFi.channel()) + ", memoria libre " +
-       String(ESP.getFreeHeap()) + " B");
+       String(heap_caps_get_free_size(MALLOC_CAP_8BIT)) + " B");
   dns.start(53, "*", IP_PORTAL);  // todos los nombres apuntan al portal
 
   static bool rutas = false;  // el servidor web se reutiliza si el portal se abre otra vez
