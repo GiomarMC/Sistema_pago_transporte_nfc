@@ -733,6 +733,28 @@ void agregarConVaciadoPendiente() {
     for (size_t i = 1; i < cuantos; i++) assert(s[i].idEvento == s[i - 1].idEvento + 1);
   }
   assert(cortes >= 2);
+
+  // ids no consecutivos por otra causa y registros sin confirmar: agregar() no trunca ni pierde nada
+  FsFalso g;
+  {
+    auto &arch = g.archivos[ColaEventos::ARCHIVO];
+    for (uint32_t id : {1, 2, 5, 6}) {
+      sp::Evento ev = evento(id);
+      ev.idEvento = id;
+      uint8_t r[sp::TAM_EVENTO];
+      assert(sp::eventoABytes(ev, r) != 0);
+      arch.durable.insert(arch.durable.end(), r, r + sizeof(r));
+    }
+    arch.cache = arch.durable;
+  }
+  EstadoPersistente eg(g);
+  eg.cargar();
+  ColaEventos cg(g, eg, alIncidencia);
+  assert(cg.iniciar() && cg.registros() == 4 && cg.ultimoId() == 6);
+  sp::Evento nuevoG = evento(7);
+  assert(cg.agregar(nuevoG) && nuevoG.idEvento == 7 && cg.registros() == 5);
+  assert(g.archivos[ColaEventos::ARCHIVO].durable.size() == 5 * sp::TAM_EVENTO);
+  assert(cg.compactaciones() == 0 && eg.estado().siguienteId != 8);  // no se vació ni se guardó siguiente_id
 }
 
 // Si una operación sobre el handle falla se suelta y se reabre en la siguiente llamada

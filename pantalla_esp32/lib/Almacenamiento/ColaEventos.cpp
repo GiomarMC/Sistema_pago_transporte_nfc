@@ -98,9 +98,10 @@ bool ColaEventos::agregar(sp::Evento &e) {
   if (sp::eventoABytes(e, r) == 0) return false;
 
   if (!asegurarAbierto()) return false;
-  // El servidor confirmó de más y el vaciado sigue pendiente: los registros del archivo ya están confirmados y
-  // el nuevo no sería consecutivo con ellos. siguiente_id se guarda ANTES de truncar para no reutilizar ids.
-  if (hayHueco()) {
+  // El servidor confirmó de más y el vaciado sigue pendiente: los registros del archivo ya están confirmados (si no
+  // lo están, el hueco es de otra causa y no se borra nada) y el nuevo no sería consecutivo con ellos.
+  // siguiente_id se guarda ANTES de truncar para no reutilizar ids.
+  if (hayHueco() && alVaciar()) {
     if (!estado_.fijarSiguienteId(ultimoId_ + 1) || !truncar()) return false;
   }
   if (!tamanoVerificado_) {
