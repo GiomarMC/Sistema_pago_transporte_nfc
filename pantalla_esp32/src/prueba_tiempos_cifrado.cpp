@@ -131,7 +131,7 @@ String textoUltimasOp() {
   return t;
 }
 
-void ultimaOp(SistemaArchivos &capa) {
+void ultimaOp(SistemaArchivos &capa, SistemaArchivos &capaBanco) {
   const String texto = textoUltimasOp();
   for (int i = 0; i < REPETICIONES; i++) {
     medir("ultima_op en claro: texto entero (FILE_WRITE + cerrar)", [&] {
@@ -148,8 +148,8 @@ void ultimaOp(SistemaArchivos &capa) {
       return f && f->agregar(texto.c_str(), texto.length()) && f->vaciar();
     });
   }
-  UltimasOperaciones u(capa);
-  capa.borrar(UltimasOperaciones::ARCHIVO);
+  UltimasOperaciones u(capaBanco);  // su archivo va en la raíz de su sistema de archivos: aquí, /banco_sd
+  capaBanco.borrar(UltimasOperaciones::ARCHIVO);
   u.iniciar();
   for (int i = 0; i < 200; i++) u.fijar(1000 + i, i);
   for (int i = 0; i < REPETICIONES; i++) {
@@ -250,11 +250,14 @@ void setup() {
   SD.mkdir("/banco_sd");
 
   ArchivosSD claro("", false);    // como el Almacen de antes: File con búfer de 512 B
-  ArchivosSD directo("", true);   // stdio sin búfer, debajo de la capa
+  ArchivosSD directo("", true);   // descriptores POSIX sin búfer, debajo de la capa
   SistemaArchivosCifrado capa(directo, azar, avisos);
+  ArchivosSD directoBanco("/banco_sd", true);  // para UltimasOperaciones, que usa un nombre fijo en la raíz
+  SistemaArchivosCifrado capaBanco(directoBanco, azar, avisos);
   uint8_t k[32];
   esp_fill_random(k, sizeof(k));
   capa.iniciar(k);
+  capaBanco.iniciar(k);
 
   Serial.println("\nEn claro y cifrado, con la tarjeta de verdad (eventos: cada 8 registros se cambia de bloque):");
   eventos(claro, "/banco_sd/ev_claro.bin", "en claro", true);
@@ -262,7 +265,7 @@ void setup() {
   eventos(capa, "/banco_sd/ev_cifr2.bin", "cifrado", false);
   ranuras(claro, "/banco_sd/es_claro", "en claro");
   ranuras(capa, "/banco_sd/es_cifr", "cifrado");
-  ultimaOp(capa);
+  ultimaOp(capa, capaBanco);
   lista(claro, capa);
   puro(capa);
   informe();

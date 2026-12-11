@@ -13,7 +13,7 @@
 class ArchivosSD : public SistemaArchivos {
  public:
   // carpeta: "" o "/" para la raíz; si no, p. ej. "/m3prueba" (se crea en iniciar())
-  // directo: abre con stdio SIN búfer (en vez del File de Arduino, que reserva un búfer de 512 B por archivo): lo usa
+  // directo: abre con descriptores POSIX, sin búfer (en vez del File de Arduino, que reserva un búfer de 512 B por archivo): lo usa
   // la capa cifrada, que ya guarda su propio bloque de 512 B por archivo abierto. `montaje` es el punto de montaje
   // del VFS con que se montó la microSD (SD.begin(..., "/sd")).
   explicit ArchivosSD(const char *carpeta = "", bool directo = false, const char *montaje = "/sd")
