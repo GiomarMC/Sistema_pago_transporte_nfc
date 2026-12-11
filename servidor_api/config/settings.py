@@ -135,6 +135,11 @@ DATABASES = {
         'PASSWORD': os.environ.get("POSTGRES_PASSWORD", ""),
         'HOST': os.environ.get("POSTGRES_HOST", "127.0.0.1"),
         'PORT': os.environ.get("POSTGRES_PORT", "5432"),
+        # Reutilizar la conexión entre peticiones: en la micro de producción (1/8 OCPU)
+        # abrir una nueva costaba 20-280 ms por petición, más que la consulta en sí.
+        # La comprobación de salud la descarta si Postgres se reinició.
+        'CONN_MAX_AGE': int(os.environ.get("DB_CONN_MAX_AGE", "300")),
+        'CONN_HEALTH_CHECKS': True,
     }
 }
 
