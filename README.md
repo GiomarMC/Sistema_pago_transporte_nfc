@@ -819,6 +819,7 @@ python manage.py config_cliente --url http://IP:8000 --validadores 101 102
 python manage.py importar_sqlite ruta/transporte.db               # datos de la versión antigua
 python manage.py clave_validador 103 [--rotar]                    # su clave HMAC (sync v2)
 python manage.py clave_validador 103 --mqtt                       # su contraseña MQTT (sync v2)
+python manage.py clave_validador 103 --token                      # token HTTP nuevo (sync v1); borra el anterior
 python manage.py generar_clave_listas                             # clave ECDSA del servidor (sync v2)
 ```
 
@@ -828,6 +829,10 @@ Claves de la sincronización v2 (contrato C1):
   envía. `clave_validador` la muestra (64 caracteres hexadecimales) para
   cargarla en su ESP32; con `--rotar` le da una nueva y la anterior deja de
   valer al momento (por ejemplo, si roban la placa).
+- **Token HTTP de cada validador (sync v1).** Va en claro en el `config.txt` de
+  su microSD: si la roban, `clave_validador <n.º> --token` borra el token viejo
+  y muestra uno nuevo para ponerlo en la placa. Si la placa se pierde para
+  siempre, basta desactivar el validador en el admin.
 - **Clave ECDSA del servidor.** Firma las listas, acuses y tarifas. Se genera
   una sola vez con `generar_clave_listas`, que imprime la línea
   `LISTAS_CLAVE_PRIVADA=...` para el `.env` y escribe la clave pública en
@@ -840,7 +845,14 @@ Claves de la sincronización v2 (contrato C1):
   sola vez** (el servidor guarda solo su hash, en el formato de Mosquitto) para
   cargarla en su ESP32. Empieza a valer al regenerar el archivo de contraseñas
   de Mosquitto con `bash mosquitto/credenciales.sh`, que también se ejecuta en
-  cada despliegue. El usuario `puente` usa `MQTT_PUENTE_CLAVE` del `.env`.
+  cada despliegue. Además, el cron de `instalar_cron.sh` ejecuta cada 5
+  minutos `mosquitto/revisar_credenciales.sh`: una consulta `psql` barata (sin
+  arrancar Django) que saca una huella de los validadores y sus hashes MQTT, y
+  solo si cambió llama a `credenciales.sh`. Así un validador desactivado en el
+  admin sale del archivo y, si ya estaba conectado, se reinicia Mosquitto para
+  echarlo, en unos minutos y sin pasos manuales (para que sea inmediato,
+  ejecuta `credenciales.sh` a mano). El usuario `puente` usa
+  `MQTT_PUENTE_CLAVE` del `.env`.
   `bash mosquitto/probar_acl.sh` comprueba la ACL en un broker desechable.
 - **Puente MQTT.** El servicio `puente` de Docker Compose (`manage.py
   puente_mqtt`) procesa lo que los validadores publican en `sp/v/<n.º>/sube`,

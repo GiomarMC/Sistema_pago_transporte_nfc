@@ -11,7 +11,7 @@ class EventoSerializer(serializers.Serializer):
     fecha = serializers.DateTimeField()
     tarjeta_id = serializers.IntegerField()
     uid = serializers.CharField(max_length=20)
-    monto = serializers.IntegerField(required=False, allow_null=True)
+    monto = serializers.IntegerField(required=False, allow_null=True, min_value=1)  # un cobro, nunca un abono
     saldo_final = serializers.IntegerField(required=False, allow_null=True)
     operacion = serializers.IntegerField(required=False, allow_null=True)
     contador = serializers.IntegerField(required=False, allow_null=True)

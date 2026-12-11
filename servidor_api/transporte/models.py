@@ -11,7 +11,7 @@ from datetime import datetime
 
 from django.conf import settings
 from django.core.validators import RegexValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 
@@ -241,6 +241,14 @@ class Validador(models.Model):
         self.mqtt_clave = mqtt.hash_mosquitto(clave)
         self.save(update_fields=["mqtt_clave"])
         return clave
+
+    def rotar_token(self) -> str:
+        """Borra el token HTTP del validador (v1) y crea uno nuevo; el anterior deja de valer al momento."""
+        from rest_framework.authtoken.models import Token
+
+        with transaction.atomic():
+            Token.objects.filter(user=self.usuario).delete()
+            return Token.objects.create(user=self.usuario).key
 
     def rotar_clave_hmac(self) -> str:
         """Le da una clave nueva. La anterior deja de valer en cuanto se guarda."""
