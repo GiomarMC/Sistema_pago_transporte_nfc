@@ -361,6 +361,29 @@ def sincronizar(validador, eventos):
     }
 
 
+ALERTA_MONTO_INVALIDO = "monto inválido"
+ALERTA_MONTO_SOSPECHOSO = "monto distinto de la tarifa"
+# Tras cambiar una tarifa, un validador sin conexión sigue cobrando el precio anterior un tiempo
+MARGEN_CAMBIO_TARIFA = timedelta(days=3)
+
+
+def _monto_sospechoso(cuenta, monto, fecha):
+    """Motivo por el que el monto de un viaje no cuadra con las tarifas, o None si es plausible.
+
+    Las tarifas no están versionadas (solo se guarda el precio de hoy y cuándo cambió), y un validador
+    desactualizado cobra legítimamente el precio anterior. Por eso: (1) un monto mayor que el de la tarifa más
+    cara que existe hoy siempre es sospechoso; (2) uno distinto del precio de la tarifa de la cuenta solo
+    cuando la tarifa lleva más de MARGEN_CAMBIO_TARIFA sin cambiar respecto a la fecha del viaje."""
+    maximo = Tarifa.objects.aggregate(m=Max("precio"))["m"]
+    if maximo is not None and monto > maximo:
+        return f"cobro de {soles(monto)}, más que la tarifa más cara ({soles(maximo)})"
+    tarifa = cuenta.tarifa
+    if monto != tarifa.precio and fecha >= tarifa.modificada + MARGEN_CAMBIO_TARIFA:
+        return (f"cobro de {soles(monto)}, pero la tarifa '{tarifa.nombre}' de la cuenta {cuenta.id} "
+                f"vale {soles(tarifa.precio)}")
+    return None
+
+
 def procesar_evento(numero, ev):
     ref = f"V{numero}-{ev['id']}"
     if (Movimiento.objects.filter(ref=ref).exists()
@@ -380,6 +403,15 @@ def procesar_evento(numero, ev):
     if tarjeta is None:
         alertar(None, "tarjeta desconocida",
                 f"{ref}: viaje de la tarjeta {ev['tarjeta_id']}, que no existe en el sistema")
+        return
+
+    # Un viaje solo puede cobrar: con monto ausente, cero o negativo no se toca el saldo (un monto negativo
+    # abonaría). El evento se da por recibido, con una alerta, para no atascar la cola del validador.
+    monto = ev.get("monto")
+    if isinstance(monto, bool) or not isinstance(monto, int) or monto <= 0:
+        alertar(tarjeta, ALERTA_MONTO_INVALIDO,
+                f"{ref}: viaje con monto {monto!r}; no se registró el cobro ni se tocó el saldo "
+                "(posible credencial de validador robada o dato corrupto)")
         return
 
     cuenta = _cuenta_bloqueada(tarjeta.cuenta_id)
@@ -404,8 +436,11 @@ def procesar_evento(numero, ev):
                 f"{ref}: tarjeta '{tarjeta.estado}' aceptada por un validador desactualizado")
 
     # El cobro se registra siempre: el pasajero ya viajó
-    registrar_movimiento(cuenta, tarjeta, "viaje", -int(ev["monto"]), operacion=operacion,
+    registrar_movimiento(cuenta, tarjeta, "viaje", -monto, operacion=operacion,
                          validador=numero, fecha=fecha, ref=ref, contador=contador)
+    motivo = _monto_sospechoso(cuenta, monto, fecha)
+    if motivo:
+        alertar(tarjeta, ALERTA_MONTO_SOSPECHOSO, f"{ref}: {motivo}")
     if ev.get("recarga_hasta"):
         entregar_recargas(tarjeta, int(ev["recarga_hasta"]), numero, fecha)
     if cuenta.saldo < 0:
