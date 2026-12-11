@@ -829,10 +829,11 @@ Claves de la sincronización v2 (contrato C1):
   envía. `clave_validador` la muestra (64 caracteres hexadecimales) para
   cargarla en su ESP32; con `--rotar` le da una nueva y la anterior deja de
   valer al momento (por ejemplo, si roban la placa).
-- **Token HTTP de cada validador (sync v1).** Va en claro en el `config.txt` de
-  su microSD: si la roban, `clave_validador <n.º> --token` borra el token viejo
-  y muestra uno nuevo para ponerlo en la placa. Si la placa se pierde para
-  siempre, basta desactivar el validador en el admin.
+- **Token HTTP de cada validador (sync v1).** Se guarda en la NVS de la ESP32
+  (no en la microSD, que además va cifrada). Si roban la placa,
+  `clave_validador <n.º> --token` borra el token viejo y muestra uno nuevo para
+  cargarlo con `puente_nfc.py --configurar`. Si la placa se pierde para siempre,
+  basta desactivar el validador en el admin.
 - **Clave ECDSA del servidor.** Firma las listas, acuses y tarifas. Se genera
   una sola vez con `generar_clave_listas`, que imprime la línea
   `LISTAS_CLAVE_PRIVADA=...` para el `.env` y escribe la clave pública en

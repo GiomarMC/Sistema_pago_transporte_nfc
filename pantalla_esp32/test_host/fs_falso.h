@@ -144,7 +144,7 @@ class ArchivoFalso : public Archivo {
     return true;
   }
   bool escribirEn(size_t pos, const void *origen, size_t n) override {
-    if (modo_ != Modo::EDITAR) return false;
+    if (modo_ != Modo::EDITAR && modo_ != Modo::NUEVO) return false;  // NUEVO: la capa cifrada reescribe su último bloque
     const uint8_t *b = static_cast<const uint8_t *>(origen);
     size_t parte = n;
     if (fs_.tocaCortar()) parte = fs_.siguienteAzar() % (n + 1);  // el corte llega a mitad de la escritura

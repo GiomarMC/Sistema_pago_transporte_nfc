@@ -3,8 +3,11 @@
 #include <EventosTexto.h>
 #include <SD.h>
 #include <SPI.h>
+#include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <time.h>
+
+#include "secretos.h"
 
 namespace {
 
@@ -15,20 +18,70 @@ constexpr int8_t SD_SCK = 14, SD_MOSI = 13, SD_MISO = 27, SD_CS = 26;
 #endif
 SPIClass spiSD(HSPI);
 
-String leerArchivo(const char *ruta) {
-  File f = SD.open(ruta, FILE_READ);
+// Los archivos de texto también pasan por la capa cifrada: en la microSD no queda nada en claro
+String leerArchivo(SistemaArchivos &fs, const char *ruta) {
+  if (!fs.existe(ruta)) return "";
+  auto f = fs.abrir(ruta, Modo::LECTURA);
   if (!f) return "";
-  String s = f.readString();
-  f.close();
+  const size_t n = f->tamano();
+  String s;
+  if (!s.reserve(n)) return "";
+  char t[256];
+  for (size_t pos = 0; pos < n; pos += sizeof(t)) {
+    const size_t k = n - pos < sizeof(t) ? n - pos : sizeof(t);
+    if (!f->leerEn(pos, t, k)) return "";
+    s.concat(t, k);
+  }
   return s;
 }
 
-bool escribirArchivo(const char *ruta, const String &contenido) {
-  File f = SD.open(ruta, FILE_WRITE);  // FILE_WRITE en ESP32 = truncar y escribir
-  if (!f) return false;
-  size_t n = f.print(contenido);
-  f.close();
-  return n == contenido.length();
+bool escribirArchivo(SistemaArchivos &fs, const char *ruta, const String &contenido) {
+  auto f = fs.abrir(ruta, Modo::NUEVO);  // crea o vacía
+  return f && f->agregar(contenido.c_str(), contenido.length()) && f->vaciar();
+}
+
+// Recorre las líneas (no vacías, sin espacios en los extremos) de un archivo grande sin leerlo entero a la memoria;
+// f devuelve false para parar
+template <typename F>
+void porLineaArchivo(SistemaArchivos &fs, const char *ruta, F f) {
+  if (!fs.existe(ruta)) return;
+  auto a = fs.abrir(ruta, Modo::LECTURA);
+  if (!a) return;
+  const size_t n = a->tamano();
+  String linea;
+  char t[256];
+  for (size_t pos = 0; pos < n; pos += sizeof(t)) {
+    const size_t k = n - pos < sizeof(t) ? n - pos : sizeof(t);
+    if (!a->leerEn(pos, t, k)) return;
+    for (size_t i = 0; i < k; i++) {
+      if (t[i] != '\n') {
+        linea += t[i];
+        continue;
+      }
+      linea.trim();
+      const bool seguir = linea.length() == 0 || f(linea);
+      linea = "";
+      if (!seguir) return;
+    }
+  }
+  linea.trim();
+  if (linea.length()) f(linea);
+}
+
+// Los archivos del almacenamiento que hay en la raíz de la microSD (por lo que va antes del primer punto)
+bool nombreDelAlmacen(const std::string &nombre) {
+  static const char *const RAICES[] = {"config", "redes",  "ultima_op", "cobros_dudosos", "lista_negra", "urgentes", "eventos",
+                                       "estado", "consumo", "recargas", "tarifas",         "ajenos",      "firmados"};
+  const size_t punto = nombre.find('.');
+  if (punto == std::string::npos) return false;
+  for (const char *r : RAICES)
+    if (nombre.compare(0, punto, r) == 0 && strlen(r) == punto) return true;
+  return false;
+}
+
+bool terminaEn(const std::string &s, const char *fin) {
+  const size_t n = strlen(fin);
+  return s.size() >= n && s.compare(s.size() - n, n, fin) == 0;
 }
 
 // Recorre las líneas no vacías de un texto
@@ -83,6 +136,7 @@ bool Almacen::montar() {
   consumo_.soltar();
   cola_.soltar();
   listaNegraBin_.soltar();
+  ultimas_.soltar();
   ajenos_.soltar();
   firmados_.soltar();
   for (uint32_t hz : relojes) {
@@ -112,7 +166,7 @@ bool Almacen::iniciar() {
   ultimoIntentoMontaje_ = millis();
   if (!listo_) return false;
   cargarDatos();
-  return true;
+  return listo_;  // sin la clave de cifrado en la NVS no se puede usar la tarjeta
 }
 
 bool Almacen::reintentarMontaje() {
@@ -122,23 +176,100 @@ bool Almacen::reintentarMontaje() {
   listo_ = true;
   Serial.println("microSD: montada al reintentar");
   cargarDatos();
+  return listo_;
+}
+
+void Almacen::azarSd(uint8_t *destino, size_t n) { esp_fill_random(destino, n); }
+
+void Almacen::avisarSd(const char *texto) { Serial.println(texto); }
+
+// La clave de la microSD (k_sd, en la NVS) y lo que la microSD trae de versiones anteriores: archivos en claro (se pasan a
+// cifrado la primera vez, mientras la NVS no diga que ya se migró) y archivos cifrados con otra clave (la NVS se borró o
+// la tarjeta viene de otra placa: no se pueden leer, se empieza de cero con ellos). A prueba de cortes de energía: la
+// marca de "migrada" solo se pone al terminar, y un corte en medio se retoma en el siguiente arranque.
+bool Almacen::prepararCifrado() {
+  Secretos secretos;
+  uint8_t k[32];
+  bool nueva = false;
+  if (!secretos.asegurarClaveSd(k, nueva)) {
+    Serial.println("ERROR: no hay clave de cifrado de la microSD en la NVS y no se pudo crear");
+    return false;
+  }
+  capa_.latido([] { esp_task_wdt_reset(); });  // convertir un archivo grande tarda
+  const bool iniciada = capa_.iniciar(k);
+  memset(k, 0, sizeof(k));
+  if (!iniciada) {
+    Serial.println("ERROR: no se pudo preparar el cifrado de la microSD");
+    return false;
+  }
+  if (nueva) Serial.println("microSD: clave de cifrado creada en la NVS de esta placa");
+  const bool migrar = !secretos.sdMigrada();
+  bool completo = true;
+  uint32_t convertidos = 0, descartados = 0;
+  auto revisar = [&](const std::string &ruta, bool aceptarClaro) {
+    esp_task_wdt_reset();  // convertir un archivo grande tarda
+    switch (capa_.revisar(ruta.c_str(), aceptarClaro)) {
+      case SistemaArchivosCifrado::Resultado::CONVERTIDO: convertidos++; break;
+      case SistemaArchivosCifrado::Resultado::DESCARTADO: descartados++; break;
+      case SistemaArchivosCifrado::Resultado::ERROR:
+        completo = false;
+        Serial.printf("AVISO: no se pudo revisar %s en la microSD\n", ruta.c_str());
+        break;
+      default: break;
+    }
+  };
+  std::vector<std::string> nombres;
+  // Vuelta 1: los restos de conversiones cortadas (*.cif, *.claro); vuelta 2: todo lo demás
+  for (int vuelta = 0; vuelta < 2; vuelta++) {
+    if (!capa_.listar("/", nombres)) {
+      completo = false;
+      continue;
+    }
+    for (const std::string &n : nombres) {
+      if (!nombreDelAlmacen(n)) continue;
+      const bool resto = terminaEn(n, ".cif") || terminaEn(n, ".claro");
+      if (resto != (vuelta == 0)) continue;
+      // Lo que quedó de la migración de eventos.txt: en claro, no se conserva
+      revisar("/" + n, migrar && !terminaEn(n, ".migrado"));
+    }
+  }
+  if (migrar) {  // las carpetas de paquetes solo se miran en la migración: pueden traer 500 archivos
+    for (const char *carpeta : {"/ajenos", "/firmados"}) {
+      for (int vuelta = 0; vuelta < 2; vuelta++) {
+        if (!capa_.listar(carpeta, nombres)) continue;
+        for (const std::string &n : nombres) {
+          const bool resto = terminaEn(n, ".cif") || terminaEn(n, ".claro");
+          if (resto != (vuelta == 0)) continue;
+          revisar(std::string(carpeta) + "/" + n, true);
+        }
+      }
+    }
+  }
+  if (convertidos || descartados)
+    Serial.printf("microSD: %lu archivos pasados a cifrado, %lu descartados (ilegibles o en claro)\n",
+                  (unsigned long)convertidos, (unsigned long)descartados);
+  if (migrar && completo) {
+    if (secretos.marcarSdMigrada()) Serial.println("microSD: migración a cifrado completa");
+    else Serial.println("ERROR: no se pudo anotar en la NVS que la microSD ya está migrada");
+  }
   return true;
 }
 
 void Almacen::cargarDatos() {
+  if (!prepararCifrado()) {
+    listo_ = false;  // sin clave no se puede leer ni escribir nada
+    return;
+  }
   cargarConfig();
   // Eventos y estado en binario. Si hay un /eventos.txt de una versión anterior, antes de abrir la cola se deja el
   // estado (siguiente_id, ultimo_subido) como lo tenía, para que los ids sigan donde iban
-  const bool hayTexto = SD.exists("/eventos.txt") || SD.exists("/estado.txt");
+  const bool hayTexto = capa_.existe("/eventos.txt") || capa_.existe("/estado.txt");
   estado_.cargar();  // sin copia válida (validador nuevo) arranca con el estado inicial
   if (hayTexto) prepararMigracion();
   if (!cola_.iniciar()) Serial.println("ERROR: no se pudo abrir /eventos.bin en la microSD");
   if (hayTexto) migrarEventosDeTexto();
-  porLinea(leerArchivo("/ultima_op.txt"), [&](const String &l) {
-    int sp = l.indexOf(' ');
-    if (sp > 0) ultimaOp_[l.substring(0, sp).toInt()] = l.substring(sp + 1).toInt();
-  });
-  dudosos_.deTexto(leerArchivo("/cobros_dudosos.txt").c_str());
+  ultimas_.iniciar();  // importa /ultima_op.txt de versiones anteriores
+  dudosos_.deTexto(leerArchivo(capa_, "/cobros_dudosos.txt").c_str());
   cargarListas();
   v2_ = config("sync") == "v2";
   if (v2_ && !listaNegraBin_.iniciar()) Serial.println("microSD: sin lista negra binaria todavía (arranca vacía)");
@@ -151,7 +282,7 @@ void Almacen::cargarDatos() {
 
 void Almacen::cargarConfig() {
   config_.clear();
-  porLinea(leerArchivo("/config.txt"), [&](const String &l) {
+  porLinea(leerArchivo(capa_, "/config.txt"), [&](const String &l) {
     if (l.startsWith("#")) return;
     int eq = l.indexOf('=');
     if (eq > 0) {
@@ -172,25 +303,21 @@ void Almacen::ponerClaveMaestra(const uint8_t clave[32]) {
   tieneClave_ = true;
 }
 
-bool Almacen::borrarClaveMaestraDeConfig() {
-  String texto = leerArchivo("/config.txt");
-  const int inicio = texto.indexOf("clave_maestra=");
-  if (inicio < 0) return true;
-  int fin = texto.indexOf('\n', inicio);
-  if (fin < 0) fin = texto.length();
-  for (int i = inicio + 14; i < fin; i++) texto.setCharAt(i, '0');
-  // "r+": se escribe encima, sin truncar, así que va a los mismos sectores que tenían la clave
-  File f = SD.open("/config.txt", "r+");
-  if (!f) return false;
-  const bool encima = f.print(texto) == texto.length();
-  f.flush();
-  f.close();
-  if (!encima) return false;
-  config_.erase("clave_maestra");
-  String limpio = "# Configuración del validador (generada por puente_nfc.py --configurar)\n";
-  for (auto &kv : config_) limpio += kv.first + "=" + kv.second + "\n";
-  return escribirArchivo("/config.txt", limpio);
+bool Almacen::escribirConfig() {
+  String texto = "# Configuración del validador (generada por puente_nfc.py --configurar)\n";
+  for (auto &kv : config_) texto += kv.first + "=" + kv.second + "\n";
+  return escribirArchivo(capa_, "/config.txt", texto);
 }
+
+// Quita una clave de config.txt (la microSD va cifrada: reescribir el archivo basta; el claro de versiones anteriores ya
+// se sobrescribió con ceros al migrar)
+bool Almacen::quitarDeConfig(const String &clave) {
+  if (!config_.count(clave)) return true;
+  config_.erase(clave);
+  return escribirConfig();
+}
+
+bool Almacen::borrarClaveMaestraDeConfig() { return quitarDeConfig("clave_maestra"); }
 
 void Almacen::cargarListas() {
   // Se recargan enteras en cada sincronización: el servidor manda la lista completa
@@ -198,26 +325,26 @@ void Almacen::cargarListas() {
   const bool hayRecargas = recargas_.iniciar();
   const bool hayTarifas = tarifasBin_.iniciar();
   migrarListasDeTexto(hayRecargas, hayTarifas);
-  porLinea(leerArchivo("/lista_negra.txt"), [&](const String &l) { listaNegra_[l.toInt()] = true; });
+  porLinea(leerArchivo(capa_, "/lista_negra.txt"), [&](const String &l) { listaNegra_[l.toInt()] = true; });
 }
 
 // Un validador que ya tenía datos de una versión anterior los conserva: lo que haya en los
 // archivos de texto pasa a los binarios (una sola vez; el texto se borra al conseguirlo).
 void Almacen::migrarListasDeTexto(bool hayRecargas, bool hayTarifas) {
-  if (!hayRecargas && SD.exists("/recargas.txt")) {
+  if (!hayRecargas && capa_.existe("/recargas.txt")) {
     std::vector<Recarga> r;
-    porLinea(leerArchivo("/recargas.txt"), [&](const String &l) {
+    porLinea(leerArchivo(capa_, "/recargas.txt"), [&](const String &l) {
       int a = l.indexOf(' '), b = l.lastIndexOf(' ');
       if (a > 0 && b > a) r.push_back({(uint32_t)l.substring(0, a).toInt(), (uint32_t)l.substring(a + 1, b).toInt(), (int32_t)l.substring(b + 1).toInt()});
     });
     if (recargas_.reemplazar(std::move(r))) {
-      SD.remove("/recargas.txt");
+      capa_.borrar("/recargas.txt");
       Serial.println("microSD: /recargas.txt migrado a /recargas.bin");
     }
   }
-  if (!hayTarifas && SD.exists("/tarifas.txt")) {
-    if (guardarTarifasDeTexto(leerArchivo("/tarifas.txt"))) {
-      SD.remove("/tarifas.txt");
+  if (!hayTarifas && capa_.existe("/tarifas.txt")) {
+    if (guardarTarifasDeTexto(leerArchivo(capa_, "/tarifas.txt"))) {
+      capa_.borrar("/tarifas.txt");
       Serial.println("microSD: /tarifas.txt migrado a /tarifas.bin");
     }
   }
@@ -236,9 +363,7 @@ bool Almacen::guardarConfig(const String &pares) {
     int eq = l.indexOf('=');
     if (eq > 0) config_[l.substring(0, eq)] = l.substring(eq + 1);
   });
-  String texto = "# Configuración del validador (generada por puente_nfc.py --configurar)\n";
-  for (auto &kv : config_) texto += kv.first + "=" + kv.second + "\n";
-  if (!escribirArchivo("/config.txt", texto)) return false;
+  if (!escribirConfig()) return false;
   cargarConfig();
   cargarRedes();  // por si llegó una red nueva con --configurar --wifi
   return configurado();
@@ -262,10 +387,7 @@ bool Almacen::tarifa(uint8_t codigo, Tarifa &t) const {
   return true;
 }
 
-uint32_t Almacen::ultimaOperacion(uint32_t idTarjeta) const {
-  auto it = ultimaOp_.find(idTarjeta);
-  return it == ultimaOp_.end() ? 0 : it->second;
-}
+uint32_t Almacen::ultimaOperacion(uint32_t idTarjeta) const { return ultimas_.de(idTarjeta); }
 
 void Almacen::recargasPendientes(uint32_t idCuenta, uint32_t ultima, int32_t &total,
                                  uint32_t &hasta) const {
@@ -275,14 +397,13 @@ void Almacen::recargasPendientes(uint32_t idCuenta, uint32_t ultima, int32_t &to
 // Un viaje ya registrado aquí: registrarViaje() anota la operación de la tarjeta DESPUÉS de guardar el evento, así
 // que "ya la vi" equivale a "ya está guardado" (con la cola compactada tras el acuse, buscarlo en ella ya no vale)
 bool Almacen::existeViaje(uint32_t idTarjeta, uint16_t operacion) {
-  auto it = ultimaOp_.find(idTarjeta);
-  return it != ultimaOp_.end() && it->second >= operacion;
+  return ultimas_.de(idTarjeta) >= operacion;
 }
 
 void Almacen::guardarCobrosDudosos() {
   char texto[CobrosDudosos::MAXIMO * 80];
   dudosos_.aTexto(texto, sizeof(texto));
-  escribirArchivo("/cobros_dudosos.txt", texto);
+  escribirArchivo(capa_, "/cobros_dudosos.txt", texto);
 }
 
 void Almacen::anotarCobroDudoso(const CobroDudoso &c) {
@@ -306,12 +427,6 @@ bool Almacen::guardarEvento(sp::Evento &e) {
   return true;
 }
 
-void Almacen::guardarUltimasOperaciones() {
-  String t;
-  for (auto &kv : ultimaOp_) t += String(kv.first) + " " + String(kv.second) + "\n";
-  escribirArchivo("/ultima_op.txt", t);
-}
-
 bool Almacen::registrarViaje(uint32_t fecha, uint32_t idTarjeta, const String &uid, int32_t monto,
                              int32_t saldoFinal, uint16_t operacion, uint32_t contador,
                              uint32_t recargaHasta) {
@@ -327,10 +442,7 @@ bool Almacen::registrarViaje(uint32_t fecha, uint32_t idTarjeta, const String &u
   e.contador = contador;
   e.recargaHasta = recargaHasta;
   if (!guardarEvento(e)) return false;
-  if (operacion > ultimaOperacion(idTarjeta)) {
-    ultimaOp_[idTarjeta] = operacion;
-    guardarUltimasOperaciones();
-  }
+  if (operacion > ultimaOperacion(idTarjeta)) ultimas_.fijar(idTarjeta, operacion);  // un registro, en su sitio
   return true;
 }
 
@@ -391,7 +503,7 @@ bool Almacen::mantenimiento() {
 // estado: los ids siguen desde ultimo_subido + 1, que es lo que el servidor espera.
 void Almacen::prepararMigracion() {
   uint32_t subido = 0;
-  porLinea(leerArchivo("/estado.txt"), [&](const String &l) {
+  porLinea(leerArchivo(capa_, "/estado.txt"), [&](const String &l) {
     if (l.startsWith("ultimo_subido=")) subido = l.substring(14).toInt();
   });
   if (subido > estado_.estado().hastaAcusado) estado_.fijarHastaAcusado(subido);
@@ -403,41 +515,36 @@ void Almacen::prepararMigracion() {
 void Almacen::migrarEventosDeTexto() {
   uint32_t migrados = 0, saltados = 0, malos = 0;
   bool completo = true;
-  File f = SD.open("/eventos.txt", FILE_READ);
-  if (f) {
-    const uint32_t subido = estado_.estado().hastaAcusado;
-    while (f.available()) {
-      String l = f.readStringUntil('\n');
-      l.trim();
-      if (!l.startsWith("{\"id\":")) continue;
-      const uint32_t id = l.substring(6).toInt();
-      if (id <= subido || id <= cola_.ultimoId()) {
-        saltados++;
-        continue;
-      }
-      sp::Evento e;
-      if (!eventos_texto::deJson(l.c_str(), e)) {  // una línea cortada por un corte de energía
-        malos++;
-        continue;
-      }
-      esp_task_wdt_reset();  // con muchos pendientes tarda: cada agregar() vacía a la microSD
-      if (!cola_.agregar(e)) {
-        completo = false;
-        break;
-      }
-      if (e.idEvento != id) Serial.printf("AVISO migración: el evento %lu quedó con el id %lu\n", (unsigned long)id, (unsigned long)e.idEvento);
-      migrados++;
+  const uint32_t subido = estado_.estado().hastaAcusado;
+  porLineaArchivo(capa_, "/eventos.txt", [&](const String &l) {
+    if (!l.startsWith("{\"id\":")) return true;
+    const uint32_t id = l.substring(6).toInt();
+    if (id <= subido || id <= cola_.ultimoId()) {
+      saltados++;
+      return true;
     }
-    f.close();
-  }
+    sp::Evento e;
+    if (!eventos_texto::deJson(l.c_str(), e)) {  // una línea cortada por un corte de energía
+      malos++;
+      return true;
+    }
+    esp_task_wdt_reset();  // con muchos pendientes tarda: cada agregar() vacía a la microSD
+    if (!cola_.agregar(e)) {
+      completo = false;
+      return false;
+    }
+    if (e.idEvento != id) Serial.printf("AVISO migración: el evento %lu quedó con el id %lu\n", (unsigned long)id, (unsigned long)e.idEvento);
+    migrados++;
+    return true;
+  });
   Serial.printf("microSD: eventos.txt -> eventos.bin: %lu migrados, %lu ya subidos o repetidos, %lu líneas dañadas%s\n",
                 (unsigned long)migrados, (unsigned long)saltados, (unsigned long)malos, completo ? "" : " (INCOMPLETO: se reintenta al arrancar)");
   if (!completo) return;
   for (const char *r : {"/eventos.txt", "/estado.txt"}) {
-    if (!SD.exists(r)) continue;
+    if (!capa_.existe(r)) continue;
     String destino = String(r).substring(0, String(r).length() - 4) + ".migrado";
-    if (SD.exists(destino.c_str())) SD.remove(destino.c_str());
-    SD.rename(r, destino.c_str());
+    if (capa_.existe(destino.c_str())) capa_.borrar(destino.c_str());
+    capa_.renombrar(r, destino.c_str());
   }
 }
 
@@ -464,7 +571,7 @@ bool Almacen::guardarListas(const String &listaNegra, const String &tarifas, con
     int a = l.indexOf(' '), b = l.lastIndexOf(' ');
     if (a > 0 && b > a) r.push_back({(uint32_t)l.substring(0, a).toInt(), (uint32_t)l.substring(a + 1, b).toInt(), (int32_t)l.substring(b + 1).toInt()});
   });
-  bool ok = escribirArchivo("/lista_negra.txt", listaNegra) && guardarTarifasDeTexto(tarifas) &&
+  bool ok = escribirArchivo(capa_, "/lista_negra.txt", listaNegra) && guardarTarifasDeTexto(tarifas) &&
             recargas_.reemplazar(std::move(r));
   cargarListas();
   return ok;
@@ -472,7 +579,7 @@ bool Almacen::guardarListas(const String &listaNegra, const String &tarifas, con
 
 void Almacen::cargarRedes() {
   redes_.clear();
-  porLinea(leerArchivo("/redes.txt"), [&](const String &l) {
+  porLinea(leerArchivo(capa_, "/redes.txt"), [&](const String &l) {
     int tab = l.indexOf('\t');
     if (tab > 0) redes_.push_back({l.substring(0, tab), l.substring(tab + 1)});
   });
@@ -488,7 +595,7 @@ void Almacen::cargarRedes() {
 bool Almacen::guardarRedes() {
   String t;
   for (auto &r : redes_) t += r.ssid + "\t" + r.clave + "\n";
-  return escribirArchivo("/redes.txt", t);
+  return escribirArchivo(capa_, "/redes.txt", t);
 }
 
 bool Almacen::guardarRed(const String &ssid, const String &clave) {

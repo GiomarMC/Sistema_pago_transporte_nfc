@@ -46,6 +46,15 @@ g++ -std=c++17 -Wall -Wextra -Werror -Itest_host -Ilib/Almacenamiento \
     lib/Almacenamiento/Crc32.cpp lib/Almacenamiento/ArchivoRanuras.cpp lib/Almacenamiento/ArchivoAtomico.cpp \
     test_host/test_ranuras.cpp -o /tmp/subepe-129-test-ranuras
 /tmp/subepe-129-test-ranuras
+# microSD cifrada: la capa sobre FsFalso (manipulación, cortes de energía), las clases del almacenamiento encima,
+# UltimasOperaciones y la migración de archivos en claro
+g++ -std=c++17 -Wall -Wextra -Werror -Itest_host -Ilib/Almacenamiento -Ilib/ProtocoloSP -Ilib/micro-ecc \
+    lib/Almacenamiento/Crc32.cpp lib/Almacenamiento/SistemaArchivosCifrado.cpp lib/Almacenamiento/UltimasOperaciones.cpp \
+    lib/Almacenamiento/EstadoPersistente.cpp lib/Almacenamiento/ArchivoRanuras.cpp lib/Almacenamiento/ArchivoAtomico.cpp \
+    lib/Almacenamiento/ColaEventos.cpp lib/Almacenamiento/ListaNegra.cpp lib/Almacenamiento/Recargas.cpp \
+    lib/Almacenamiento/ConsumoDatos.cpp lib/ProtocoloSP/ProtocoloSP.cpp /tmp/subepe-uecc.o \
+    test_host/test_cifrado.cpp -lmbedcrypto -o /tmp/subepe-sd-test-cifrado
+/tmp/subepe-sd-test-cifrado
 # M3-04: recargas y tarifas binarias (orden, idempotencia, cuerpo de TARIFAS de C1 y cortes de energía)
 g++ -std=c++17 -Wall -Wextra -Werror -Itest_host -Ilib/Almacenamiento -Ilib/ProtocoloSP -Ilib/micro-ecc \
     lib/Almacenamiento/Crc32.cpp lib/Almacenamiento/ArchivoAtomico.cpp lib/Almacenamiento/ArchivoRanuras.cpp lib/Almacenamiento/Recargas.cpp \

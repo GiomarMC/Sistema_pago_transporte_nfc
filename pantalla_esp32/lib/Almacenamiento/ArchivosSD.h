@@ -13,7 +13,11 @@
 class ArchivosSD : public SistemaArchivos {
  public:
   // carpeta: "" o "/" para la raíz; si no, p. ej. "/m3prueba" (se crea en iniciar())
-  explicit ArchivosSD(const char *carpeta = "") : carpeta_(carpeta) {}
+  // directo: abre con descriptores POSIX, sin búfer (en vez del File de Arduino, que reserva un búfer de 512 B por archivo): lo usa
+  // la capa cifrada, que ya guarda su propio bloque de 512 B por archivo abierto. `montaje` es el punto de montaje
+  // del VFS con que se montó la microSD (SD.begin(..., "/sd")).
+  explicit ArchivosSD(const char *carpeta = "", bool directo = false, const char *montaje = "/sd")
+      : carpeta_(carpeta), directo_(directo), montaje_(montaje) {}
 
   // La microSD ya debe estar montada (SD.begin). Crea la carpeta si hace falta.
   bool iniciar();
@@ -28,6 +32,8 @@ class ArchivosSD : public SistemaArchivos {
  private:
   bool completa(const char *ruta, char *salida, size_t n) const;
   String carpeta_;
+  bool directo_;
+  String montaje_;
 };
 
 #endif  // ARDUINO
