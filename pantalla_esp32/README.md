@@ -321,7 +321,7 @@ recibe la lista negra, las recargas pendientes, las tarifas y la hora. Sin red
 sigue cobrando y acumula los viajes hasta que vuelva la conexión. La primera
 línea de la pantalla indica el estado: `WiFi OK`, `Sin WiFi` o `Sin servidor`.
 
-Necesita tres datos en `config.txt`:
+Necesita tres datos (los dos primeros en `config.txt`, el token en la NVS):
 
 | Dato | Cómo se configura |
 |---|---|
@@ -412,15 +412,32 @@ No usa Django ni base de datos (el estado se pierde al cerrarlo) y no pide el to
 
 ## 8. Datos en la microSD
 
-Archivos de texto, para poder revisarlos en un ordenador si hace falta:
+**Toda la microSD va cifrada y autenticada** (AES-256 y una etiqueta HMAC-SHA256 en cada bloque de 512 B, con el
+acelerador de la ESP32), con una clave aleatoria de 32 bytes propia de cada placa (`k_sd`) que solo está en su NVS y
+nunca sale por el puerto serie, el portal ni el registro. Consecuencias:
+
+- Quien robe la microSD no puede leer ni cambiar nada: un archivo con un byte cambiado, o con bloques movidos o copiados
+  de otro archivo, se rechaza (el registro dice `# microSD: bloque manipulado o dañado en <archivo>`) y esa copia se
+  descarta; las clases de almacenamiento se recuperan como con un archivo dañado (ranuras A/B, copia anterior...).
+- **No se edita a mano** y no se puede abrir en un ordenador: para cambiar la configuración se usa el puente
+  (`--configurar`), el portal o el portal del propio validador.
+- **Una microSD no sirve en otra placa** (tiene otra clave): al arrancar, sus archivos se descartan y se empieza de cero.
+  Lo mismo si se borra la NVS de la placa (por ejemplo, al reflashear con "borrar toda la flash"): hay que volver a
+  configurarla y **se pierde lo que no se había subido** al servidor, porque sin la clave no hay forma de leerlo.
+- Al primer arranque con este firmware, los archivos en claro de versiones anteriores se pasan solos a cifrado (la clave
+  maestra y el token pasan antes a la NVS), sobrescribiendo con ceros el original; un corte de luz en medio se retoma en
+  el siguiente arranque. Después, un archivo en claro que aparezca en la tarjeta se descarta.
+- La clave `k_sd` está en la NVS sin cifrar (como las demás claves, #46): quien tenga la placa Y la microSD puede
+  leerlo todo. Tampoco se detecta que alguien devuelva un bloque suelto a una versión anterior suya.
+
+Contenido lógico de cada archivo (los de texto son texto dentro del cifrado):
 
 | Archivo | Contenido |
 |---|---|
-| `config.txt` | `validador=103`, `servidor`, `token` y la red WiFi configurada con el puente. **La clave maestra no va aquí**: va en la NVS de la ESP32, junto a la clave HMAC y la contraseña MQTT (#44). Una `clave_maestra` de una versión anterior se pasa sola a la NVS al arrancar y se borra del archivo, sobrescrita con ceros |
+| `config.txt` | `validador=103`, `servidor` y la red WiFi configurada con el puente. **La clave maestra y el token no van aquí**: van en la NVS de la ESP32, junto a la clave HMAC y la contraseña MQTT (#44). Una `clave_maestra` o un `token` de una versión anterior se pasan solos a la NVS al arrancar y se quitan del archivo; si la NVS ya tenía uno, el de `config.txt` se ignora (solo se quita y se avisa en el registro) |
 | `redes.txt` | Redes WiFi guardadas desde el portal (`nombre<TAB>contraseña`, una por línea) |
-| `eventos.txt` | Un JSON por línea: cada viaje, incidencia o fraude, en el formato que espera `/api/sync/` |
-| `estado.txt` | Siguiente n.º de evento y último subido al servidor |
-| `ultima_op.txt` | Última operación vista de cada tarjeta (detecta copias restauradas) |
+| `eventos.bin` y `estado.ab` | Viajes, incidencias y fraudes por subir, y el siguiente n.º de evento y el último subido (binarios, a prueba de cortes de luz). Los `eventos.txt` y `estado.txt` de versiones anteriores se migran solos |
+| `ultima_op.bin` | Última operación vista de cada tarjeta (detecta copias restauradas): un registro de 8 bytes por tarjeta, que se reescribe en su sitio en cada viaje. El `ultima_op.txt` de versiones anteriores se importa solo |
 | `lista_negra.txt`, `tarifas.txt`, `recargas.txt` | Los escribe la sincronización. Si no existen, se usan las tarifas por defecto (general S/ 1.30, estudiante S/ 0.80) y listas vacías |
 
 Ejemplo de una línea de `eventos.txt` (valores de ejemplo):
@@ -428,10 +445,6 @@ Ejemplo de una línea de `eventos.txt` (valores de ejemplo):
 ```json
 {"id":1,"tipo":"viaje","fecha":"2026-10-01T21:11:49+00:00","tarjeta_id":4,"uid":"04B3E121CA2A81","monto":80,"saldo_final":710,"operacion":9,"contador":31,"recarga_hasta":null,"detalle":null}
 ```
-
-**Cuidado:** `config.txt` contiene la clave maestra y el token en texto plano. Quien tenga
-la microSD puede leerla. Para el proyecto es aceptable; en un sistema real la
-clave iría en un chip seguro (SAM) o en la memoria cifrada de la ESP32.
 
 ## 9. Protocolo con el ordenador
 

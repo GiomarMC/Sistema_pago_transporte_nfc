@@ -1,11 +1,13 @@
 // Datos locales del validador en la microSD (equivalente a validador_local.py).
-// Archivos de texto, para poder leerlos en un ordenador si hace falta:
-//   /config.txt      validador=103, wifi_ssid, wifi_clave, servidor, token (la clave maestra va en la NVS, #44;
-//                    una clave_maestra de una versión anterior la pasa main.cpp a la NVS y la borra de aquí)
+// TODO va cifrado y autenticado (SistemaArchivosCifrado) con una clave que solo está en la NVS de la placa: la microSD
+// no se puede leer ni editar en un ordenador, ni sirve en otra placa. Lo que sigue describe el contenido LÓGICO:
+//   /config.txt      validador=103, wifi_ssid, wifi_clave, servidor... (la clave maestra y el token van en la NVS, #44;
+//                    los de una versión anterior los pasa main.cpp a la NVS y los borra de aquí)
 //   /eventos.bin     viajes, incidencias y fraudes pendientes de subir (binario, ColaEventos); /estado.bin lleva
 //   /estado.bin      siguiente_id, hasta_acusado, versiones y secuencia (escritura atómica, EstadoPersistente).
 //                    Los /eventos.txt y /estado.txt de versiones anteriores se migran solos (quedan como *.migrado)
-//   /ultima_op.txt   "id_tarjeta operación" por línea (detecta copias restauradas)
+//   /ultima_op.bin   registros (id_tarjeta, operación) de 8 bytes (detecta copias restauradas; UltimasOperaciones;
+//                    el /ultima_op.txt de versiones anteriores se importa solo)
 //   /lista_negra.txt un id de tarjeta por línea         } los escribe la sincronización
 //   /tarifas.bin     cuerpo del paquete TARIFAS de C1   } con el servidor; si no existen
 //   /recargas.bin    registros (cuenta, seq, monto)     } se usan valores por defecto
@@ -26,7 +28,9 @@
 #include <PaquetesGuardados.h>
 #include <RedWifi.h>
 #include <Recargas.h>
+#include <SistemaArchivosCifrado.h>
 #include <TarifasGuardadas.h>
+#include <UltimasOperaciones.h>
 
 #include "cobros_dudosos.h"
 
@@ -38,8 +42,8 @@ struct Tarifa {
 class Almacen {
  public:
   Almacen()
-      : estado_(archivos_), cola_(archivos_, estado_, avisarCola), recargas_(archivos_), tarifasBin_(archivos_),
-        ajenos_(archivos_), firmados_(archivos_), consumo_(archivos_), listaNegraBin_(archivos_),
+      : capa_(archivos_, azarSd, avisarSd), estado_(capa_), cola_(capa_, estado_, avisarCola), recargas_(capa_),
+        tarifasBin_(capa_), ajenos_(capa_), firmados_(capa_), consumo_(capa_), ultimas_(capa_), listaNegraBin_(capa_),
         aplicador_(estado_, listaNegraBin_, recargas_, tarifasBin_, firmados_) {}
   // Monta la microSD y carga lo necesario en memoria. Si la tarjeta no contesta (pasa tras un
   // reinicio brusco en pleno acceso) reintenta INTENTOS_MONTAJE veces, reiniciando el bus SPI.
@@ -58,10 +62,13 @@ class Almacen {
   const uint8_t *claveMaestra() const { return clave_; }
   // La clave maestra que guarda la NVS (Secretos): main.cpp la pone al arrancar
   void ponerClaveMaestra(const uint8_t clave[32]);
-  // Quita clave_maestra de config.txt sin dejarla legible en la microSD: primero sobrescribe su valor con ceros en el
-  // mismo sitio del archivo (reescribirlo sin más dejaría el texto viejo en sectores libres) y luego reescribe el
-  // archivo sin la línea. false si algo falló.
+  // Quita clave_maestra de config.txt (la microSD va cifrada; el claro de versiones anteriores se sobrescribe con ceros
+  // al migrar). false si algo falló.
   bool borrarClaveMaestraDeConfig();
+  bool quitarDeConfig(const String &clave);
+  // El token HTTP del sincronizador v1 que guarda la NVS (Secretos): main.cpp lo pone al arrancar. No va en config.txt
+  void ponerToken(const String &token) { token_ = token; }
+  const String &token() const { return token_; }
   bool guardarConfig(const String &pares);  // "clave=valor;clave=valor"
   String config(const String &clave) const;
 
@@ -129,7 +136,10 @@ class Almacen {
   static void avisarCola(const char *texto);
   void prepararMigracion();
   void migrarEventosDeTexto();
-  void guardarUltimasOperaciones();
+  bool prepararCifrado();
+  bool escribirConfig();
+  static void azarSd(uint8_t *destino, size_t n);
+  static void avisarSd(const char *texto);
   void cargarConfig();
   void cargarListas();
   void migrarListasDeTexto(bool hayRecargas, bool hayTarifas);
@@ -145,11 +155,12 @@ class Almacen {
   uint8_t clave_[32] = {0};
   bool tieneClave_ = false;
   std::map<String, String> config_;
-  std::map<uint32_t, uint32_t> ultimaOp_;
+  String token_;
   CobrosDudosos dudosos_;
   void guardarCobrosDudosos();
   std::map<uint32_t, bool> listaNegra_;
-  ArchivosSD archivos_;  // la microSD ya montada, vista como SistemaArchivos (raíz)
+  ArchivosSD archivos_{"", true};  // la microSD ya montada, vista como SistemaArchivos (raíz); stdio sin búfer
+  SistemaArchivosCifrado capa_;    // todo el almacenamiento pasa por aquí: lo que va a la microSD va cifrado
   EstadoPersistente estado_;
   ColaEventos cola_;
   Recargas recargas_;
@@ -157,6 +168,7 @@ class Almacen {
   PaquetesAjenos ajenos_;
   PaquetesFirmados firmados_;
   ConsumoDatos consumo_;
+  UltimasOperaciones ultimas_;
   ListaNegra listaNegraBin_;   // modo v2
   AplicadorListas aplicador_;  // modo v2
   bool v2_ = false;

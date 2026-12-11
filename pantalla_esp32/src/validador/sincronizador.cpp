@@ -42,7 +42,7 @@ uint32_t isoAUnix(const char *s) {
 bool Sincronizador::atender() {
   if (!almacen_.listo() || !almacen_.configurado()) return false;
   const auto &redes = almacen_.redes();
-  if (redes.empty() || !almacen_.config("servidor").length() || !almacen_.config("token").length()) {
+  if (redes.empty() || !almacen_.config("servidor").length() || !almacen_.token().length()) {
     estado_ = "";
     return false;
   }
@@ -134,7 +134,7 @@ bool Sincronizador::sincronizar() {
   }
   http_.addHeader("Content-Type", "application/json");
   http_.addHeader("Accept", "application/json");
-  http_.addHeader("Authorization", "Token " + almacen_.config("token"));
+  http_.addHeader("Authorization", "Token " + almacen_.token());
   const int codigo = http_.POST("{\"validador\":" + String(almacen_.validador()) + ",\"eventos\":" + eventos + "}");
   if (codigo != 200) {
     String motivo = codigo < 0 ? HTTPClient::errorToString(codigo) : "HTTP " + String(codigo);

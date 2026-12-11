@@ -3,6 +3,8 @@
 #ifdef ARDUINO
 
 #include <SD.h>
+#include <stdio.h>
+#include <unistd.h>
 
 namespace {
 
@@ -53,6 +55,39 @@ class ArchivoSD : public Archivo {
   Modo modo_;
 };
 
+// El mismo archivo con stdio sin búfer (setvbuf _IONBF): lecturas y escrituras van derechas a FatFs, que ya guarda un
+// sector por archivo abierto. Para la capa cifrada, que lee y escribe de a 512 B alineados. En los archivos NUEVO ("w")
+// también se escribe en su sitio (la capa reescribe su último bloque tras vaciar).
+class ArchivoStdio : public Archivo {
+ public:
+  ArchivoStdio(FILE *f, Modo modo) : f_(f), modo_(modo) { setvbuf(f_, nullptr, _IONBF, 0); }
+  ~ArchivoStdio() override { fclose(f_); }
+  size_t tamano() override {
+    if (fseek(f_, 0, SEEK_END) != 0) return 0;
+    const long n = ftell(f_);
+    return n < 0 ? 0 : static_cast<size_t>(n);
+  }
+  bool leerEn(size_t posicion, void *destino, size_t n) override {
+    if ((modo_ != Modo::LECTURA && modo_ != Modo::EDITAR) || fseek(f_, posicion, SEEK_SET) != 0) return false;
+    return fread(destino, 1, n, f_) == n;
+  }
+  bool agregar(const void *origen, size_t n) override {
+    return (modo_ == Modo::NUEVO || modo_ == Modo::ABRIR) && fwrite(origen, 1, n, f_) == n;
+  }
+  bool escribirEn(size_t posicion, const void *origen, size_t n) override {
+    return (modo_ == Modo::EDITAR || modo_ == Modo::NUEVO) && fseek(f_, posicion, SEEK_SET) == 0 &&
+           fwrite(origen, 1, n, f_) == n;
+  }
+  bool vaciar() override {
+    if (modo_ == Modo::LECTURA) return false;
+    return fflush(f_) == 0 && fsync(fileno(f_)) == 0;  // lo mismo que File::flush()
+  }
+
+ private:
+  FILE *f_;
+  Modo modo_;
+};
+
 }  // namespace
 
 bool ArchivosSD::completa(const char *ruta, char *salida, size_t n) const {
@@ -68,6 +103,13 @@ bool ArchivosSD::iniciar() {
 std::unique_ptr<Archivo> ArchivosSD::abrir(const char *ruta, Modo modo) {
   char c[96];
   if (!completa(ruta, c, sizeof(c))) return nullptr;
+  if (directo_) {
+    char completo[128];
+    if (snprintf(completo, sizeof(completo), "%s%s", montaje_.c_str(), c) >= (int)sizeof(completo)) return nullptr;
+    const char *m = modo == Modo::LECTURA ? "r" : modo == Modo::NUEVO ? "w" : modo == Modo::ABRIR ? "a" : "r+";
+    FILE *f = fopen(completo, m);
+    return f ? std::unique_ptr<Archivo>(new ArchivoStdio(f, modo)) : nullptr;
+  }
   // En el ESP32: FILE_WRITE crea o vacía el archivo; FILE_APPEND lo crea si no existe y escribe al final; "r+" lee y
   // escribe donde se le diga, sin vaciarlo (y sin crearlo: en EDITAR debe existir)
   const char *m = modo == Modo::LECTURA ? FILE_READ : modo == Modo::NUEVO ? FILE_WRITE
