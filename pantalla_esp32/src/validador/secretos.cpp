@@ -1,10 +1,12 @@
 #include "secretos.h"
 
 #include <Preferences.h>
+#include <esp_system.h>
 
 namespace {
 constexpr const char *ESPACIO = "subepe";
-constexpr const char *K_HMAC = "k_hmac", *K_MQTT = "k_mqtt", *K_MAESTRA = "k_maestra";
+constexpr const char *K_HMAC = "k_hmac", *K_MQTT = "k_mqtt", *K_MAESTRA = "k_maestra", *K_SD = "k_sd",
+                     *K_TOKEN = "k_token", *K_SD_MIGRADA = "sd_migrada";
 
 bool leerBytes(const char *clave, uint8_t *salida, size_t n) {
   Preferences p;
@@ -69,6 +71,55 @@ bool Secretos::guardarClaveMqtt(const String &clave) {
   Preferences p;
   if (!p.begin(ESPACIO, false)) return false;
   const bool ok = p.putString(K_MQTT, clave) == clave.length();
+  p.end();
+  return ok;
+}
+
+bool Secretos::asegurarClaveSd(uint8_t salida[32], bool &nueva) {
+  nueva = false;
+  if (leerBytes(K_SD, salida, 32)) return true;
+  uint8_t k[32], copia[32];
+  esp_fill_random(k, sizeof(k));
+  if (!guardarBytes(K_SD, k, sizeof(k)) || !leerBytes(K_SD, copia, sizeof(copia)) || memcmp(k, copia, sizeof(k)) != 0) {
+    memset(k, 0, sizeof(k));
+    memset(copia, 0, sizeof(copia));
+    return false;
+  }
+  memcpy(salida, k, sizeof(k));
+  memset(k, 0, sizeof(k));
+  memset(copia, 0, sizeof(copia));
+  nueva = true;
+  return true;
+}
+
+bool Secretos::sdMigrada() {
+  Preferences p;
+  if (!p.begin(ESPACIO, true)) return false;
+  const bool si = p.getUChar(K_SD_MIGRADA, 0) == 1;
+  p.end();
+  return si;
+}
+
+bool Secretos::marcarSdMigrada() {
+  Preferences p;
+  if (!p.begin(ESPACIO, false)) return false;
+  const bool ok = p.putUChar(K_SD_MIGRADA, 1) == 1;
+  p.end();
+  return ok;
+}
+
+String Secretos::token() {
+  Preferences p;
+  if (!p.begin(ESPACIO, true)) return "";
+  String s = p.getString(K_TOKEN, "");
+  p.end();
+  return s;
+}
+
+bool Secretos::guardarToken(const String &token) {
+  Preferences p;
+  if (!p.begin(ESPACIO, false)) return false;
+  const bool ok = p.putString(K_TOKEN, token) == token.length();
   p.end();
   return ok;
 }

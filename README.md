@@ -239,6 +239,7 @@ n.º de cuenta. El resto está en el servidor.
     |-- validador.py               Validador del bus
     |-- emitir_tarjeta.py          Emisión de tarjetas
     |-- recargar.py                Recargas (remota y en punto)
+    |-- atencion.py                Programa con ventana para atención (emitir, reemplazar, recargar, leer)
     |-- leer_tarjeta.py            Consulta de una tarjeta
     |-- bloquear_tarjeta.py        Bloqueo por robo o pérdida
     |-- restablecer_tarjeta.py     Deja una tarjeta de pruebas como de fábrica
@@ -700,6 +701,21 @@ python3 emitir_tarjeta.py --cuenta 1
 python3 emitir_tarjeta.py --cuenta 1 --forzar
 ```
 
+### Programa de atención (ventana)
+
+```bash
+python3 atencion.py
+```
+
+Ventana con pestañas para el PC de atención, con la misma lógica que `emitir_tarjeta.py`,
+`recargar.py` y `leer_tarjeta.py` (solo biblioteca estándar, Tkinter): **Emitir tarjeta**
+(cliente nuevo, con saldo inicial opcional y comprobante), **Tarjeta de reemplazo** (busca la
+cuenta por DNI o n.º de cuenta, muestra titular, saldo y tarjetas, y bloquea las anteriores al
+emitir), **Recargar** (en punto, con la tarjeta en el lector) y **Leer tarjeta**. Cada acción
+pide acercar la tarjeta y se puede cancelar mientras se espera. Al arrancar comprueba que existan
+`claves/clave_maestra.bin` (32 bytes) y `api.json`; si no, avisa y no deja operar (no crea una
+clave maestra nueva).
+
 ### Validador del bus
 
 ```bash
@@ -813,10 +829,11 @@ Claves de la sincronización v2 (contrato C1):
   envía. `clave_validador` la muestra (64 caracteres hexadecimales) para
   cargarla en su ESP32; con `--rotar` le da una nueva y la anterior deja de
   valer al momento (por ejemplo, si roban la placa).
-- **Token HTTP de cada validador (sync v1).** Va en claro en el `config.txt` de
-  su microSD: si la roban, `clave_validador <n.º> --token` borra el token viejo
-  y muestra uno nuevo para ponerlo en la placa. Si la placa se pierde para
-  siempre, basta desactivar el validador en el admin.
+- **Token HTTP de cada validador (sync v1).** Se guarda en la NVS de la ESP32
+  (no en la microSD, que además va cifrada). Si roban la placa,
+  `clave_validador <n.º> --token` borra el token viejo y muestra uno nuevo para
+  cargarlo con `puente_nfc.py --configurar`. Si la placa se pierde para siempre,
+  basta desactivar el validador en el admin.
 - **Clave ECDSA del servidor.** Firma las listas, acuses y tarifas. Se genera
   una sola vez con `generar_clave_listas`, que imprime la línea
   `LISTAS_CLAVE_PRIVADA=...` para el `.env` y escribe la clave pública en

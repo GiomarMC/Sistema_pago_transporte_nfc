@@ -518,14 +518,40 @@ void pantallaEspera() {
   }
 }
 
+// El token HTTP del sincronizador v1 también va en la NVS. Si config.txt aún lo trae (de una versión anterior) y la NVS no
+// tiene uno, se copia, se comprueba y se quita del archivo; si la NVS ya tiene, el de config.txt se ignora.
+void prepararToken() {
+  String t = secretos.token();
+  const String enConfig = almacen.config("token");
+  if (enConfig.length()) {
+    if (t.length()) {
+      log("AVISO: config.txt trae un token pero la NVS ya tiene uno: se ignora y se quita del archivo");
+    } else if (secretos.guardarToken(enConfig) && secretos.token() == enConfig) {
+      t = enConfig;
+      log("Token pasado de config.txt a la NVS");
+    } else {
+      log("ERROR: no se pudo copiar el token a la NVS; se sigue usando el de config.txt");
+      almacen.ponerToken(enConfig);
+      return;
+    }
+    if (!almacen.quitarDeConfig("token")) log("ERROR: no se pudo quitar el token de config.txt");
+  }
+  almacen.ponerToken(t);
+}
+
 // La clave maestra va en la NVS, no en la microSD (#44). Si config.txt aún la trae (de una versión anterior), se copia a
-// la NVS, se comprueba la copia y se borra del archivo; luego el Almacen usa la de la NVS. Se llama al arrancar y al
-// montar la microSD más tarde (si al arrancar no montó, la migración espera a ese momento).
+// la NVS, se comprueba la copia y se borra del archivo; luego el Almacen usa la de la NVS. Si la NVS YA tiene una, la de
+// config.txt se ignora (solo se quita del archivo): así nadie la cambia dejando un config.txt con otra. Se llama al
+// arrancar y al montar la microSD más tarde (si al arrancar no montó, la migración espera a ese momento).
 void prepararClaveMaestra() {
+  prepararToken();
   uint8_t k[Secretos::TAM_CLAVE_MAESTRA], copia[Secretos::TAM_CLAVE_MAESTRA];
   const String enConfig = almacen.config("clave_maestra");
   if (enConfig.length()) {
-    if (!Secretos::deHex32(enConfig, k)) {
+    if (secretos.claveMaestra(k)) {
+      log("AVISO: config.txt trae una clave_maestra pero la NVS ya tiene una: se ignora y se quita del archivo");
+      if (!almacen.borrarClaveMaestraDeConfig()) log("ERROR: no se pudo quitar la clave_maestra de config.txt");
+    } else if (!Secretos::deHex32(enConfig, k)) {
       log("ERROR: clave_maestra de config.txt no válida; no se pasa a la NVS");
     } else if (!secretos.guardarClaveMaestra(k) || !secretos.claveMaestra(copia) || memcmp(k, copia, sizeof(k)) != 0) {
       log("ERROR: no se pudo copiar la clave maestra a la NVS; se sigue usando la de config.txt");
@@ -539,7 +565,7 @@ void prepararClaveMaestra() {
   if (secretos.claveMaestra(k)) almacen.ponerClaveMaestra(k);
 }
 
-// Las claves (clave_maestra, clave_hmac, mqtt_clave) van a la NVS, no a la microSD: se sacan de la configuración antes
+// Las claves (clave_maestra, clave_hmac, mqtt_clave, token) van a la NVS, no a la microSD: se sacan de la configuración antes
 // de pasarla al Almacen, y no se imprimen
 String separarSecretos(const String &config) {
   String resto;
@@ -559,6 +585,14 @@ String separarSecretos(const String &config) {
     } else if (par.startsWith("clave_hmac=")) {
       log(secretos.guardarClaveHmacHex(par.substring(11)) ? "Clave HMAC guardada en la NVS"
                                                           : "ERROR: clave_hmac no válida o no se pudo guardar");
+    } else if (par.startsWith("token=")) {
+      const String t = par.substring(6);
+      if (t.length() && secretos.guardarToken(t)) {
+        almacen.ponerToken(t);
+        log("Token guardado en la NVS");
+      } else {
+        log("ERROR: token vacío o no se pudo guardar");
+      }
     } else if (par.startsWith("mqtt_clave=")) {
       log(secretos.guardarClaveMqtt(par.substring(11)) ? "Contraseña MQTT guardada en la NVS"
                                                        : "ERROR: no se pudo guardar la contraseña MQTT");
