@@ -89,7 +89,8 @@ def evento_a_v1(e) -> dict:
         "tarjeta_id": e.id_tarjeta,
         "uid": e.uid.hex().upper(),
         # En C1 un cobro va en negativo (vector eventos_1: -80); la v1 lo quiere
-        # positivo y lo resta ella. abs(): un viaje nunca puede abonar saldo.
+        # positivo y lo resta ella. abs(): un viaje nunca puede abonar saldo (el firmware actual manda el
+        # precio en positivo, así que el signo no distingue nada). Con monto 0 el servicio deja una alerta.
         "monto": abs(e.monto),
         "saldo_final": e.saldo_final,
         "operacion": e.operacion,
