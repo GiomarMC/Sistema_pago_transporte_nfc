@@ -1,9 +1,9 @@
 {% load static %}
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ingresar · SubePe</title><link rel="stylesheet" href="{% static 'panel/panel.css' %}"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ingresar · SubePe</title><link rel="icon" href="{% static 'panel/favicon.svg' %}" type="image/svg+xml"><link rel="stylesheet" href="{% static 'panel/panel.css' %}"></head>
 <body class="login-body">
   <main class="login-card">
-    <div class="login-brand"><span class="brand-mark" aria-hidden="true">S</span><strong>Sube<span class="brand-dot">Pe</span></strong></div>
+    <div class="login-brand"><img class="brand-logo" src="{% static 'panel/marca/subepe_logo_sobre_claro.svg' %}" alt="SubePe" width="121" height="32"></div>
     <div class="eyebrow">CENTRO DE CONTROL</div>
     <h1>Todo el sistema,<br>en un solo lugar.</h1><p>Accede con tu cuenta de operador para revisar viajes, tarjetas, validadores y alertas.</p>
     {% if form.errors %}<div class="notice error" role="alert">Usuario o contraseña incorrectos.</div>{% endif %}
