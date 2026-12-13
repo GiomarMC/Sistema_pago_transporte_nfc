@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>{{ titulo|default:"Panel" }} · SubePe</title>
+  <link rel="icon" href="{% static 'panel/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'panel/panel.css' %}">
   <script src="{% static 'panel/panel.js' %}" defer></script>
 </head>
@@ -14,8 +15,8 @@
   <div class="app-shell">
     <aside class="sidebar" id="navegacion" aria-label="Navegación principal">
       <a class="brand" href="{% url 'panel:inicio' %}" aria-label="SubePe, inicio del panel">
-        <span class="brand-mark" aria-hidden="true">S</span>
-        <span><strong>Sube<span class="brand-dot">Pe</span></strong><small>centro de control</small></span>
+        <img class="brand-logo" src="{% static 'panel/marca/subepe_logo_sobre_oscuro.svg' %}" alt="" width="121" height="32">
+        <small>centro de control</small>
       </a>
       <div class="sidebar-label">OPERACIÓN</div>
       <nav>
