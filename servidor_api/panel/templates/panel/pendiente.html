@@ -1,9 +1,9 @@
 {% load static %}
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solicitud pendiente · SubePe</title><link rel="stylesheet" href="{% static 'panel/panel.css' %}"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solicitud pendiente · SubePe</title><link rel="icon" href="{% static 'panel/favicon.svg' %}" type="image/svg+xml"><link rel="stylesheet" href="{% static 'panel/panel.css' %}"></head>
 <body class="login-body">
   <main class="login-card">
-    <div class="login-brand"><span class="brand-mark" aria-hidden="true">S</span><strong>Sube<span class="brand-dot">Pe</span></strong></div>
+    <div class="login-brand"><img class="brand-logo" src="{% static 'panel/marca/subepe_logo_sobre_claro.svg' %}" alt="SubePe" width="121" height="32"></div>
     <div class="eyebrow">SOLICITUD PENDIENTE</div>
     <h1>Hola, {{ request.user.first_name|default:request.user.username }}.</h1>
     <p>Tu cuenta <strong>{{ request.user.username }}</strong> está esperando la aprobación de un administrador. Cuando la aprueben, vuelve a esta página para entrar al panel.</p>

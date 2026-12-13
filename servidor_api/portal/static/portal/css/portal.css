@@ -30,7 +30,7 @@ a { color: var(--primario); }
 .cabecera { background: #10334a; color: #fff; }
 .cabecera-interior { max-width: 1120px; margin: auto; padding: 14px 16px; display: flex; align-items: center; gap: 16px; }
 .marca { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-size: 1.3rem; font-weight: 800; letter-spacing: -.03em; }
-.marca-icono { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #33ae9e; color: #082c35; font-weight: 900; }
+.marca-logo { display: block; height: 28px; width: auto; }
 .cabecera-descripcion { opacity: .82; font-size: .85rem; }
 .modo-prueba { margin-left: auto; padding: 5px 9px; border-radius: 999px; background: #fff4d8; color: #483100; font-size: .76rem; font-weight: 700; }
 .contenedor { max-width: 1120px; margin: 0 auto; padding: 24px 16px 112px; min-height: calc(100vh - 120px); }
